@@ -1,0 +1,242 @@
+import hashlib
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app import cart
+from app.models import CartItem, Confirmation, Order, OrderItem, Restaurant, User
+from app.rules import TwiggyError
+
+CONFIRMATION_LIFETIME = timedelta(minutes=10)
+HIGH_VALUE = 2000  # above this, the user must say yes a second time
+SECOND = "second-"  # marks the ID given out for that second yes
+
+# The simulator: seconds after ordering when each stage starts, latest first
+STAGES = [
+    ("DELIVERED", 240),
+    ("OUT_FOR_DELIVERY", 150),
+    ("PREPARING", 90),
+    ("ACCEPTED", 20),
+    ("PLACED", 0),
+]
+CAN_CANCEL = {"PLACED", "ACCEPTED"}  # before cooking starts
+
+
+class PreviewOut(BaseModel):
+    confirmation_id: str
+    expires_at: datetime
+    cart: cart.CartOut
+    address: str
+    message: str
+
+
+class PlaceOrder(BaseModel):
+    confirmation_id: str
+
+
+class OrderLine(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    quantity: int
+
+
+class OrderOut(BaseModel):
+    id: str
+    status: str
+    restaurant_name: str
+    items: list[OrderLine]
+    total: int
+    address: str
+    eta_minutes: int
+    placed_at: datetime
+    can_cancel: bool
+
+
+class PlaceResult(BaseModel):
+    placed: bool
+    message: str
+    confirmation_id: str | None = None  # only when a second yes is needed
+    order: OrderOut | None = None
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def checked_cart(session: Session, user: User) -> cart.CartOut:
+    basket = cart.view(session, user)
+    if not basket.items:
+        raise TwiggyError("The cart is empty", 409)
+    problems = [f"{line.name}: {line.problem}" for line in basket.items if line.problem]
+    if problems:
+        raise TwiggyError("Remove these first. " + "; ".join(problems), 409)
+    return basket
+
+
+def fingerprint(user: User, basket: cart.CartOut) -> str:
+    """Changes if any dish, price, quantity or the address changes."""
+    lines = [[line.dish_id, line.price, line.quantity] for line in basket.items]
+    return hashlib.sha256(json.dumps([user.address, lines]).encode()).hexdigest()
+
+
+def new_confirmation(
+    session: Session, user: User, basket: cart.CartOut, prefix: str = ""
+) -> Confirmation:
+    confirmation = Confirmation(
+        id=prefix + secrets.token_urlsafe(16),
+        user_id=user.id,
+        cart_hash=fingerprint(user, basket),
+        total=basket.total,
+        expires_at=now() + CONFIRMATION_LIFETIME,
+    )
+    session.add(confirmation)
+    return confirmation
+
+
+def preview(session: Session, user: User) -> PreviewOut:
+    basket = checked_cart(session, user)
+    confirmation = new_confirmation(session, user, basket)
+    message = "Show this to the user and order only after they say yes."
+    if basket.over_budget:
+        message += f" Tell them it is over their budget of Rs {user.budget}."
+    if basket.total > HIGH_VALUE:
+        message += f" It is above Rs {HIGH_VALUE}, so they must confirm twice."
+    result = PreviewOut(
+        confirmation_id=confirmation.id,
+        expires_at=confirmation.expires_at,
+        cart=basket,
+        address=user.address,
+        message=message,
+    )
+    session.commit()
+    return result
+
+
+def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
+    # Locking the row makes two requests with the same ID take turns
+    confirmation = session.get(Confirmation, confirmation_id, with_for_update=True)
+    if confirmation is None or confirmation.user_id != user.id:
+        raise TwiggyError("Unknown confirmation ID. Preview the order first", 409)
+    if confirmation.used_at:
+        raise TwiggyError("This confirmation ID was already used", 409)
+    if confirmation.expires_at < now():
+        raise TwiggyError("This confirmation ID expired. Preview again", 409)
+    basket = checked_cart(session, user)
+    if fingerprint(user, basket) != confirmation.cart_hash:
+        raise TwiggyError("The cart changed after the preview. Preview again", 409)
+
+    confirmation.used_at = now()
+    if basket.total > HIGH_VALUE and not confirmation.id.startswith(SECOND):
+        second = new_confirmation(session, user, basket, SECOND)
+        result = PlaceResult(
+            placed=False,
+            message=f"NOT ordered yet. The total is Rs {basket.total}, above "
+            f"Rs {HIGH_VALUE}. Ask the user to confirm again, then use the new ID.",
+            confirmation_id=second.id,
+        )
+        session.commit()
+        return result
+
+    order = Order(
+        id="ORD-" + secrets.token_hex(5).upper(),
+        user_id=user.id,
+        restaurant_id=basket.restaurant_id,
+        confirmation_id=confirmation.id,
+        status="PLACED",
+        total=basket.total,
+        address=user.address,
+        eta_minutes=basket.eta_minutes,
+        placed_at=now(),
+    )
+    session.add(order)
+    session.flush()  # the order must exist before its items
+    for line in basket.items:
+        session.add(
+            OrderItem(
+                order_id=order.id,
+                dish_id=line.dish_id,
+                name=line.name,
+                price=line.price,
+                quantity=line.quantity,
+            )
+        )
+    session.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    session.flush()
+    result = PlaceResult(
+        placed=True, message="Order placed", order=describe(session, order)
+    )
+    session.commit()
+    return result
+
+
+def update_status(order: Order) -> None:
+    """The simulator: works out the stage from the time since ordering."""
+    if order.status != "CANCELLED":
+        age = (now() - order.placed_at).total_seconds()
+        order.status = next((name for name, start in STAGES if age >= start), "PLACED")
+
+
+def describe(session: Session, order: Order) -> OrderOut:
+    update_status(order)
+    items = session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+    return OrderOut(
+        id=order.id,
+        status=order.status,
+        restaurant_name=session.get(Restaurant, order.restaurant_id).name,
+        items=[
+            OrderLine(
+                dish_id=item.dish_id,
+                name=item.name,
+                price=item.price,
+                quantity=item.quantity,
+            )
+            for item in items
+        ],
+        total=order.total,
+        address=order.address,
+        eta_minutes=order.eta_minutes,
+        placed_at=order.placed_at,
+        can_cancel=order.status in CAN_CANCEL,
+    )
+
+
+def find(session: Session, user: User, order_id: str, lock: bool = False) -> Order:
+    order = session.get(Order, order_id.strip().upper(), with_for_update=lock)
+    # The same answer for "doesn't exist" and "belongs to someone else"
+    if order is None or order.user_id != user.id:
+        raise TwiggyError(f"You have no order {order_id}", 404)
+    return order
+
+
+def track(session: Session, user: User, order_id: str) -> OrderOut:
+    result = describe(session, find(session, user, order_id))
+    session.commit()
+    return result
+
+
+def recent(session: Session, user: User, limit: int = 10) -> list[OrderOut]:
+    orders = session.scalars(
+        select(Order)
+        .where(Order.user_id == user.id)
+        .order_by(Order.placed_at.desc())
+        .limit(limit)
+    ).all()
+    result = [describe(session, order) for order in orders]
+    session.commit()
+    return result
+
+
+def cancel(session: Session, user: User, order_id: str) -> OrderOut:
+    order = find(session, user, order_id, lock=True)
+    update_status(order)
+    if order.status not in CAN_CANCEL:
+        raise TwiggyError(f"Too late to cancel. The order is {order.status}", 409)
+    order.status = "CANCELLED"
+    result = describe(session, order)
+    session.commit()
+    return result
