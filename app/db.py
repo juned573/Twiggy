@@ -10,12 +10,11 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv()
 
-# Use the pg8000 driver. It takes its SSL settings below, not from the URL.
+# pg8000 takes its SSL settings below, so drop the ones in the URL
 url = make_url(os.environ["DATABASE_URL"]).set(
     drivername="postgresql+pg8000", query={}
 )
 
-# Encrypt the connection and check that we are really talking to Neon
 ssl_context = ssl.create_default_context(cafile=certifi.where())
 
 
@@ -49,4 +48,4 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):
-    """Every table we create will be based on this class."""
+    pass

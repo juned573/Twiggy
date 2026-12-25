@@ -1,4 +1,4 @@
-// Our own food knowledge. The dataset has no ingredients or pairings.
+// Ingredients and pairings, written by hand because the dataset has none.
 
 // The usual main ingredients of each food. Allergens always come from the database.
 export const INGREDIENTS = {

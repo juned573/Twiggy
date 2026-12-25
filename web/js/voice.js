@@ -1,5 +1,5 @@
 // Talking to Genie. The browser turns speech into text, and text into speech.
-// Nothing we hear is sent by itself: the user checks the words and clicks "Yes, send".
+// Nothing is sent until the user has checked the words and clicked "Yes, send".
 
 import { $, toast } from "./core.js";
 import { U, language } from "./words.js";
@@ -84,7 +84,7 @@ function cancelHeard() {
 }
 
 function beforeSubmit() {
-  // The words in the box were spoken if we are still asking about them
+  // The question is still open, so these words came from the microphone
   aloud = !muted && !$("#heard").hidden;
   setTimeout(() => {
     if (!$("#type input").value) hideCheck(); // else Genie was still busy
@@ -97,7 +97,6 @@ let warned = false;
 
 const MEN = /prabhat|madhur|मधुर|rishi/i; // on Edge, and on iPhones
 
-/** An Indian voice for this text. Hindi letters need a Hindi voice. */
 function indianVoice(hindi) {
   const voices = speech.getVoices();
   for (const lang of hindi ? ["hi-IN"] : ["en-IN", "hi-IN"]) {
@@ -113,7 +112,6 @@ function indianVoice(hindi) {
   return null;
 }
 
-/** Stops Genie's voice. */
 export function hush() {
   speech?.cancel();
 }
@@ -147,17 +145,17 @@ function queue(text, whenDone) {
   });
 }
 
-/** Says a part of the answer, but only if the user's own message was spoken. */
+// Typed messages get a silent answer
 export function speak(text) {
   if (aloud && speech && text && !$("#genie").hidden) queue(text);
 }
 
-/** The answer is complete. Later news, like "being cooked", stays silent. */
+// Later news, like "being cooked", stays silent
 export function endAnswer() {
   aloud = false;
 }
 
-/** A small button to hear one message, also when it was typed. */
+// For hearing a message that wasn't read aloud
 export function addListenButton(message, text) {
   if (!speech) return;
   const button = document.createElement("button");

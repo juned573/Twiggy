@@ -52,7 +52,6 @@ class GroupOut(BaseModel):
 
 @router.post("")
 def share_cart(user: CurrentUser, session: SessionDep) -> SharedLink:
-    """Gives the owner a link for the cart they have now."""
     group = cart.open_group(session, user)
     if group is None:
         basket = cart.view(session, user)
@@ -70,7 +69,6 @@ def share_cart(user: CurrentUser, session: SessionDep) -> SharedLink:
 
 @router.delete("")
 def stop_sharing(user: CurrentUser, session: SessionDep) -> cart.CartOut:
-    """Closes the link and removes what friends added."""
     cart.close_group(session, user)
     session.commit()
     return cart.view(session, user)

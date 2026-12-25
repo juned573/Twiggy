@@ -1,5 +1,4 @@
-"""Safety tests. They use the tools through /mcp, like a real AI app.
-"""
+"""These go through /mcp, like a real AI app does."""
 
 import json
 from datetime import timedelta

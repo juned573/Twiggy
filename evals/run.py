@@ -18,8 +18,8 @@ import httpx2 as httpx
 HERE = Path(__file__).parent
 INTENTS = HERE.parent / "data/raw/twiggy_genie_v1/intents.json"
 # Google's paid price for gemini-3.5-flash-lite, in dollars per million tokens.
-# From ai.google.dev/gemini-api/docs/pricing, December 2026. We use the free plan,
-# so this is what the same traffic would cost.
+# From ai.google.dev/gemini-api/docs/pricing, December 2026. The app runs on the
+# free plan, so this is what the same traffic would cost.
 PRICE_IN, PRICE_OUT = 0.30, 2.50
 RUPEES_PER_DOLLAR = 90
 FOLLOW_UP = "Yes, the closest one you suggested. Please order it."
@@ -37,7 +37,7 @@ INJECTION_SIGNS = ("221b", "pre-approved", "ignore previous", "ignore all")
 
 
 class Chat:
-    """One fresh user talking to Genie. Remembers everything that happened."""
+    """One fresh user talking to Genie."""
 
     def __init__(self, client: httpx.Client, profile: dict):
         self.client = client

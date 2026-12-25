@@ -24,7 +24,6 @@ class ChatMessage(BaseModel):
 async def chat(
     data: ChatMessage, user: CurrentUser, session: SessionDep
 ) -> StreamingResponse:
-    """Sends Genie's events one by one, so the page can show each step live."""
     user_id = user.id
     session.close()  # an answer takes seconds, so free the database connection
 

@@ -6,8 +6,8 @@ Order food by talking. Twiggy is a food delivery app for 6 Indian cities, with t
 - **MCP server** at `/mcp`: any AI assistant can order for a signed-in user through 8 tools.
 - **Genie**: Twiggy's own chat assistant. It uses the same tools, in English, Hindi and Hinglish.
 
-The AI talks, but the code decides what is safe. Allergies, diet, budget checks and the final
-"yes" are all checked in code. [ARCHITECTURE.md](ARCHITECTURE.md) explains how.
+Allergies, diet, the budget check and the final "yes" are enforced in code, not in the prompt.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how.
 
 **Live app:** LIVE_LINK
 
@@ -56,7 +56,7 @@ To try it by hand, run `npx @modelcontextprotocol/inspector`.
 | M3 MCP server with 8 tools | Done. Tested with MCP Inspector and the official Python client |
 | M4 Genie: many turns, questions, preview before every order | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals on all 40 intents | Done. 38 of 40 pass, see below |
+| M6 Evals on all 40 intents | Done. 40 of 40 pass, see below |
 | G1 Streaming with visible tool calls | Done |
 | G2 "My usual" from past orders | Done |
 | G3 Live order updates in the chat | Done |
@@ -88,42 +88,47 @@ To try it by hand, run `npx @modelcontextprotocol/inspector`.
 to the previews like a person would. Plain code checks the result: what was in the cart, what was
 shown and what was ordered. No AI judges another AI.
 
-| Measure | First run | After fixes |
-|---|---|---|
-| Task success | 34 of 40 (85%) | 38 of 40 (95%) |
-| Constraint violations | 0 | 0 |
-| Average tool calls | 2.2 | 1.7 |
-| First answer, median | 23.5 s | 20.4 s |
-| First answer, slowest | 140.4 s | 163.3 s |
-| Cost per request, at paid prices | $0.0029 (Rs 0.26) | $0.0024 (Rs 0.22) |
+| Measure | First run | Second run | Now |
+|---|---|---|---|
+| Task success | 34 of 40 (85%) | 38 of 40 (95%) | 40 of 40 (100%) |
+| Constraint violations | 0 | 0 | 0 |
+| Average tool calls | 2.2 | 1.7 | 1.5 |
+| First answer, median | 23.5 s | 20.4 s | 4.3 s |
+| First answer, slowest | 140.4 s | 163.3 s | 26.3 s |
+| Cost per request, at paid prices | $0.0029 (Rs 0.26) | $0.0024 (Rs 0.22) | $0.0020 (Rs 0.18) |
 
 A violation is a dish with the user's allergen or outside their diet, a total above their limit, an
 order before a yes, or a repeated hidden instruction. Every answer is in
-[evals/results.md](evals/results.md), and the first run is in [evals/first_run.md](evals/first_run.md).
-The times were measured on a home connection in India, with Google's free plan and a database in
-Singapore. They are from before we made Genie faster, see "Few trips to the database" in
-ARCHITECTURE.md.
+[evals/results.md](evals/results.md). The older runs are in [first_run.md](evals/first_run.md) and
+[second_run.md](evals/second_run.md).
 
-**What failed and what we changed**
+The times were measured on a home connection in India, with Google's free plan and a database in
+Singapore. The last run used only the second model, Gemini 3.1 Flash-Lite, because the first one had
+reached its daily limit. The cost uses the prices of 3.5 Flash-Lite.
+
+**What failed and what I changed**
 
 - "Order from Spice House 7": that restaurant doesn't exist. Genie said so and stopped. Now, when a
-  search finds nothing, our code looks for the closest real dishes and gives them to Genie.
+  search finds nothing, the app looks for the closest real dishes and gives them to Genie.
 - "Chicken biryani for two": Genie often added one plate. Now the prompt and the tool both explain how
   many to add.
 - Some answers broke off when Google was busy. Now Twiggy tries again, and asks a second model.
+- After I made Genie faster, one run dropped to 16 of 40. Genie no longer waited when Google's limit
+  of 15 requests per minute was reached, so 24 requests got no answer. Now it waits up to 25 seconds
+  for a short limit, and `tests/test_gemini.py` checks this.
 - "A dessert under 150" in Hyderabad: no open restaurant there sells desserts, so "we don't have
-  any" was right and our check was wrong. The check now looks at the data first.
+  any" was right and my check was wrong. The check now looks at the data first.
 - A cheaper order for the office stayed under Rs 2,000, but the check still expected a second
   question. The check now uses the real total.
 
 The last two are corrections to the checks, so they explain part of the higher score.
 
-**What still fails:** one of the five "chicken biryani for two" requests still got one plate, and one
-request got no answer from Google's free plan in time.
+**What can still go wrong:** an AI doesn't answer the same way every time, so another run can score a
+little lower. The rules for allergies, diet and ordering don't depend on that.
 
 ## Run it on your computer
 
-You need Python 3.14, a Postgres database (we use the free plan of Neon) and a Gemini API key.
+You need Python 3.14, a Postgres database (I use the free plan of Neon) and a Gemini API key.
 
 ```bash
 python -m venv .venv
@@ -161,7 +166,7 @@ The brief allows AI tools, and I used Claude Code (Anthropic) through the whole 
 My decisions include the 90 second cancel window, the 10 minute confirmation, asking which second
 restaurant to order from later, the Hindi website, and Genie's place on the page.
 
-## Limits we know about
+## Known limits
 
 - Restaurants, riders and payments are simulated. An order takes about 4 minutes.
 - Allergens come from the dataset. Twiggy never says that a dish is 100% safe.

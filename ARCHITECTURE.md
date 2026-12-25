@@ -9,7 +9,7 @@
  |  group.py, today.py                8 tools                        |
  |        |        \                    |                            |
  |        |         genie.py -----------+   Gemini suggests tool     |
- |        |         (the chat)              calls, our code runs them|
+ |        |         (the chat)              calls, genie.py runs them|
  |        v                             v                            |
  |     catalogue.py   cart.py   orders.py   rules.py                 |
  |     every rule lives here, once                                   |
@@ -18,8 +18,8 @@
                             Postgres (Neon)
 ```
 
-The website, the MCP tools and Genie all call the same functions. So a rule can't be strict in
-one place and missing in another.
+The website, the MCP tools and Genie all call the same functions, so a rule can't be missing in one
+of them.
 
 ## Data model
 
@@ -42,82 +42,93 @@ one place and missing in another.
 
 ## Main decisions
 
-### The AI suggests, the code decides
+### Safety rules are code, not prompt
 
-An AI can be tricked or make mistakes. So nothing important depends on its good behaviour:
+A model can be tricked, and it can simply make mistakes. The prompt asks Genie to behave, but
+nothing depends on it:
 
 | Rule | Where | What happens |
 |---|---|---|
 | Allergens and diet | `rules.py`, `cart.py` | A blocked dish can't enter a cart, whoever asks |
 | Profile changed later | `cart.py`, `orders.py` | The cart is checked again at preview and at order |
 | No order without a yes | `orders.py` | `place_order` needs a confirmation id |
-| Above Rs 2,000 | `orders.py` | The first yes returns a new id, so a second yes is needed |
-| Hidden instructions | `catalogue.py` | Restaurant descriptions never reach the AI. We write our own |
+| Above Rs 2,000 | `orders.py` | The first yes only returns a new id, so it takes a second one |
+| Hidden instructions | `catalogue.py` | The dataset's restaurant descriptions never reach the model |
 
-### Why the confirmation id lives in code
+### The confirmation id
 
-"Always ask before ordering" in a prompt is a request. An AI can forget it, or a hidden text can
-talk it out of it. The id makes it a rule. `preview_order` creates a random id and stores it with
-the user, the exact cart, the address and a time limit of 10 minutes. `place_order` works only if
-all of these still match, and only once. If a dish, a quantity or the address changes, the old id
-is worthless.
+"Always ask before ordering" in a prompt can be forgotten, or overridden by some text the model reads.
+So `preview_order` creates a random id and stores it with the user, the exact cart and the address.
+`place_order` only accepts that id if everything still matches, within 10 minutes, and once. Change a
+dish, a quantity or the address and you need a new preview.
 
-### Genie never gets `place_order`
+### Genie doesn't have `place_order`
 
-Gemini sees 7 of the 8 tools. When a preview is waiting, `genie.py` reads the user's own message.
-Only a clear yes ("yes", "haan", "हाँ") places the order. "Yes but make it two" is not a clear yes,
-so it goes to Gemini as a normal message.
+Gemini sees 7 of the 8 tools. While a preview is waiting, `genie.py` reads the user's message itself,
+and only a clear yes ("yes", "haan", "हाँ") places the order. "Yes but make it two" doesn't count. It
+goes to Gemini like any other message.
 
-### When Genie asks and when it acts
+### Ask or act?
 
-- Nothing to search with ("something nice"): it asks one short question.
-- A dish, taste, price or time: it searches straight away.
-- "Order me ...": it adds the best match and shows a preview. That is safe, because a preview
-  orders nothing.
+- "Something nice" gives nothing to search with, so Genie asks one short question.
+- With a dish, taste, price or time, it searches straight away.
+- With "order me ...", it adds the best match and shows the preview. Guessing is fine at that point,
+  because a preview doesn't order anything.
 
 ### One restaurant per order
 
-Each order has one kitchen and one rider. If someone wants two things from two places, Genie says
-so and remembers the second one for after the first order.
+An order has one kitchen and one rider. If someone wants two things from two places, Genie says so
+and brings up the second one after the first order.
 
-### Chat memory is ours
+### Chat history stays in Postgres
 
-The history is in our database, not at Google (`store=False`). Old tool results are dropped,
-because they are long. This also made each answer about 2 seconds faster.
+Google can store the conversation, but turning that off (`store=False`) made each answer about
+2 seconds faster. Old tool results are dropped from the history because they are long.
 
-### A second model for slow moments
+### Two models
 
-The free plan sometimes keeps a request waiting for 15 seconds. If Gemini 3.5 Flash-Lite hasn't
-started after 1.5 seconds, we also ask 3.1 Flash-Lite and use whichever starts first. Each model has
-its own daily limit. When one reaches it, `gemini.py` leaves it out until Google allows it again.
+On the free plan a request sometimes hangs for 15 seconds. If Gemini 3.5 Flash-Lite hasn't started
+after 1.5 seconds, 3.1 Flash-Lite gets the same request, and whichever starts first is used. The two
+have separate limits, so when one runs out `gemini.py` skips it until Google allows it again. If both
+hit the limit per minute, Genie waits up to 25 seconds. Beyond that it tells the user it's busy.
 
-We first used Google's Python library. It waits and retries silently after "too many requests", so
-users waited with it. `gemini.py` calls the same API over plain HTTP and switches models at once.
+The first version used Google's Python library. It turned out that the library retries quietly after a
+"too many requests" error, and users sat waiting for it. That's why `gemini.py` uses plain HTTP.
 
-### Few trips to the database
+### Fewer trips to the database
 
-Each trip to a database in another city takes time, so we made fewer of them:
+Each query to Singapore takes 100 ms or more from my laptop, and there were a lot of them. Collecting
+what Genie needs for one message took 25 trips. Now it takes 11:
 
-- Menus change only when we load new data. Each city's menu stays in memory, so a search or a
-  "can this user have this dish?" check needs no trip.
-- The database driver waited three times per query. `db.py` sends the three parts together.
-  Loading what Genie needs for one message went from 25 trips to 11.
+- Menus are kept in memory, one city at a time. They only change when `seed.py` runs, and then the app
+  needs a restart.
+- `pg8000` waits three times per query. `db.py` replaces one function in the driver so it waits once.
+  That ties the project to one version of `pg8000`. `psycopg` wouldn't need this, but Windows blocks
+  its DLL on my laptop.
 
-The price: after `seed.py` runs, the app must restart. And we replaced a function inside the driver,
-so its version is fixed. A driver like `psycopg` doesn't need this, but Windows security blocked it
-on our development computer.
+### Order status comes from the clock
 
-### Order status is calculated, not stored by a background job
-
-A free host can sleep, and then a background job would stop. So the status comes from the time
-since the order was placed. It is always right, even after a restart. The browser gets every change
-through one open connection (server-sent events).
+On a free host the app can go to sleep, and a background job would stop with it. So the status is
+worked out from the time since the order was placed. The browser hears about each change through
+server-sent events.
 
 ### Group orders
 
-A link holds a random code. Friends log in, so we know their diet and allergies. Their dishes
-become part of the owner's cart. That means a friend's change also makes the owner's old
-confirmation id worthless. While the owner is ordering, a database lock keeps friends from adding.
+The link holds a random code. Friends have to log in, so their own diet and allergies are checked.
+Their dishes go into the owner's cart, which also cancels any preview the owner had open. A database
+lock stops friends from adding while the owner is ordering.
+
+## Trade-offs
+
+| Choice | Instead of | Good | Bad |
+|---|---|---|---|
+| One app for the website, MCP and Genie | Three services | Each rule exists once, one thing to host | The parts can't scale separately |
+| Genie calls the MCP tools inside the app | Going through `/mcp` | Faster | The chat doesn't test the network part, so the tests do |
+| Plain HTML, CSS and JavaScript | React or Next.js | No build step | Updating the page by hand |
+| Small, fast models | Bigger ones | Quick, and free | More mistakes for the code to catch |
+| Menus in memory | A query each time | Instant search | Restart after new data |
+| Status from the clock | A background job | Survives a sleeping host | Every order takes the same 4 minutes |
+| New confirmation after any change | Updating the old one | The user approves the exact order | One more "yes" |
 
 ## Security
 
@@ -127,8 +138,8 @@ confirmation id worthless. While the owner is ordering, a database lock keeps fr
 
 ## Known limits
 
-- An outside AI app calls `place_order` itself. We make it show a preview first, but we can't see
-  whether its user really said yes. Genie doesn't have this gap.
+- An outside AI app calls `place_order` itself. It has to show a preview first, but Twiggy can't
+  tell whether the user really said yes. Genie doesn't have this gap.
 - Travel time uses straight-line distance at 30 km/h.
 - The page's voice features depend on the browser. Chrome sends the audio to Google to turn it
   into text.

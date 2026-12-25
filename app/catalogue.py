@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Dish, Restaurant, User
 from app.rules import TwiggyError, blocked_reason
 
-MINUTES_PER_KM = 2  # our assumption: a rider averages 30 km/h
+MINUTES_PER_KM = 2  # assuming a rider averages 30 km/h
 DISHES_SHOWN = 4  # per restaurant in search results
 
 Cuisine = Literal[
@@ -95,7 +95,7 @@ def describe_restaurant(user: User, restaurant: Restaurant) -> RestaurantOut:
     return RestaurantOut(
         id=restaurant.id,
         name=restaurant.name,
-        # Our own text. The original description may contain hidden instructions.
+        # Not the dataset's description: some of those contain prompt injections
         summary=f"{restaurant.cuisine} in {restaurant.city}",
         cuisine=restaurant.cuisine,
         rating=restaurant.rating,
@@ -151,7 +151,6 @@ def has_word(dish: Dish, restaurant: Restaurant, word: str) -> bool:
 
 
 def matches(dish: Dish, restaurant: Restaurant, filters: SearchFilters) -> bool:
-    """The filters that are the same for every user."""
     f = filters
     return (
         (not f.restaurant_id or restaurant.id == f.restaurant_id.strip().upper())
@@ -216,7 +215,6 @@ def menu(session: Session, user: User, restaurant_id: str) -> RestaurantOut:
 
 
 def whole_city(session: Session, user: User) -> list[RestaurantOut]:
-    """Every restaurant and dish in the user's city, for the website."""
     found: dict[str, RestaurantOut] = {}
     for dish, restaurant in city_rows(session, user.city).values():
         if restaurant.id not in found:
@@ -226,7 +224,6 @@ def whole_city(session: Session, user: User) -> list[RestaurantOut]:
 
 
 def is_like(dish: DishOut, restaurant: RestaurantOut, craving: str) -> bool:
-    """Does this dish match a taste, a cuisine or words from a dish name?"""
     craving = craving.strip().lower()
     if craving in ("sweet", "dessert", "desserts"):
         return restaurant.cuisine == "Desserts"

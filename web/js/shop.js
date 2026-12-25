@@ -1,4 +1,4 @@
-// The restaurants and dishes of the user's city, and questions we ask about them.
+// The restaurants and dishes of the user's city.
 
 import { state } from "./core.js";
 import { api } from "./api.js";

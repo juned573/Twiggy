@@ -57,7 +57,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def city_centre(session: Session, city: str) -> tuple[float, float]:
-    # We don't look up exact addresses, so we use the middle of the city
+    # No geocoding, so everyone is in the middle of the city
     places = {place.id: place for _, place in city_rows(session, city).values()}.values()
     lat = sum(place.lat for place in places) / len(places)
     lng = sum(place.lng for place in places) / len(places)
@@ -161,7 +161,7 @@ def update_address(
 
 @router.post("/eval/token")
 def eval_token(profile: Profile, session: SessionDep) -> TokenOut:
-    """Create a fresh test user, as the project brief requires."""
+    """For the organisers' tests: a fresh user with this profile."""
     name = f"eval-{secrets.token_hex(8)}"
     user = add_user(
         session,

@@ -80,7 +80,7 @@ Being honest:
 
 # Only these words can order, so "yes but make it two" is not a yes
 YES = set("yes yeah yep yup haan han haa ha ji हाँ हां हा जी यस".split())
-# These sound like a yes, but we ask the user to type a clear one
+# Sounds like a yes, but not clear enough to spend money on
 ALMOST_YES = set("ok okay sure confirm confirmed proceed place order done final".split())
 POLITE = set("please pls go ahead do it the this my now thanks".split())
 POLITE |= set("karo kar do hai theek bhai कर दो करो".split())
@@ -104,8 +104,6 @@ def is_almost_yes(message: str) -> bool:
 
 @dataclass
 class Turn:
-    """Everything Genie needs while answering one message."""
-
     user_id: int
     prompt: str
     waiting: str | None  # the preview that a yes would approve
@@ -127,7 +125,7 @@ def start_turn(user_id: int, message: str, is_button: bool) -> Turn:
             chat = Chat(user_id=user_id, updated_at=datetime.now(timezone.utc))
             session.add(chat)
         recent = chat.updated_at > datetime.now(timezone.utc) - MEMORY
-        # A button or a yes to a preview is handled by our code, so Gemini needs no facts
+        # Gemini isn't asked for a button or a yes, so skip collecting the facts
         answers_preview = is_yes(message) or is_almost_yes(message)
         no_ai = is_button or (chat.confirmation_id and answers_preview)
         turn = Turn(
@@ -167,7 +165,7 @@ def end_turn(turn: Turn) -> None:
 
 
 async def run_mcp_tool(user_id: int, name: str, arguments: dict) -> dict:
-    """Runs one of the 8 MCP tools as this user."""
+    """Same call as an outside client makes, minus the HTTP."""
     access = AccessToken(token="genie", client_id=str(user_id), scopes=[])
     signed_in = auth_context_var.set(AuthenticatedUser(access))
     try:
@@ -177,7 +175,6 @@ async def run_mcp_tool(user_id: int, name: str, arguments: dict) -> dict:
 
 
 def run_own_tool(user_id: int, name: str, arguments: dict) -> dict:
-    """Runs one of Genie's own tools."""
     with SessionLocal() as session:
         user = session.get(User, user_id)
         result = genie_tools.TOOLS[name](session, user, **arguments)
@@ -273,7 +270,6 @@ def what_the_page_needs(name: str, arguments: dict, result: dict) -> dict | None
 
 
 async def show_preview(turn: Turn) -> AsyncIterator[dict]:
-    """Shows the cart and starts waiting for a yes."""
     yield {"type": "tool", "name": "preview_order", "arguments": {}}
     worked, data = await run_tool(turn.user_id, "preview_order", {})
     if worked:
@@ -309,7 +305,6 @@ async def place(turn: Turn) -> AsyncIterator[dict]:
 
 
 async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
-    """Lets Gemini use the tools until it has an answer."""
     shared = [
         {
             "type": "function",

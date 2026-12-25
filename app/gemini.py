@@ -18,12 +18,13 @@ logger = logging.getLogger(__name__)
 
 URL = "https://generativelanguage.googleapis.com/v1/interactions"
 MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")  # each has its own limits
-PATIENCE = 1.5  # seconds before we also ask the second model
-SILENCE = 15  # seconds without any news before we give up on an answer
+PATIENCE = 1.5  # seconds before the second model is asked too
+SILENCE = 15  # seconds without any data before giving up
+MAX_WAIT = 25  # a limit that ends sooner than this is worth waiting for
 
 # One client for everyone, so its connection to Google stays open between messages
 http = httpx.AsyncClient(timeout=httpx.Timeout(SILENCE, connect=5))
-_resting: dict[str, float] = {}  # model -> when we may use it again
+_resting: dict[str, float] = {}  # model -> when it can be used again
 
 
 class GeminiError(Exception):
@@ -61,10 +62,19 @@ async def ask(model: str, request: dict) -> httpx.Response:
     raise GeminiError(f"{model}: {message[:300]}", busy=reply.status_code == 429)
 
 
+async def wait_for_a_model() -> list[str]:
+    """Models that aren't rate limited. Waits if both are, but not for long."""
+    wait = min(_resting.get(model, 0) for model in MODELS) - time.monotonic()
+    if wait > MAX_WAIT:
+        raise GeminiError("Both models reached their limits", busy=True)
+    if wait > 0:
+        await asyncio.sleep(wait)
+    return [m for m in MODELS if _resting.get(m, 0) <= time.monotonic()]
+
+
 async def first_to_answer(request: dict) -> httpx.Response:
     """Asks one model. If it is slow or fails, the other one joins, and the first wins."""
-    awake = [m for m in MODELS if _resting.get(m, 0) < time.monotonic()]
-    waiting_models = awake or [MODELS[-1]]
+    waiting_models = await wait_for_a_model()
     tasks: set[asyncio.Task] = set()
     problem = GeminiError("Nobody answered")
     try:
@@ -121,6 +131,9 @@ async def stream_answer(request: dict) -> AsyncIterator[dict]:
                     usage = event["interaction"]["usage"]
         except httpx.HTTPError as error:
             logger.warning("The connection to Gemini failed: %r", error)
+        except GeminiError as error:
+            if attempt or not error.busy:
+                raise
         if usage:
             break
         if spoke or attempt:

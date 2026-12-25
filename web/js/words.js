@@ -30,7 +30,7 @@ export const CUISINE_NAMES = Object.keys(hindi.CUISINES);
 // "Pav Bhaji (Large)" -> "Pav Bhaji"
 export const foodOf = (dishName) => dishName.replace(/ \(.*/, "");
 
-// Genie writes dish names in English. In a Hindi answer we show our Hindi names.
+// Genie writes dish names in English. Swap in the Hindi names in a Hindi answer.
 const longestFirst = Object.keys(hindi.DISHES).sort((a, b) => b.length - a.length);
 const anyDish = new RegExp(`(${longestFirst.join("|")})(?: \\((\\w+)\\))?`, "g");
 

@@ -1,0 +1,846 @@
+[
+ {
+  "id": 1,
+  "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 4,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 27.7,
+  "total_seconds": 41.3,
+  "tokens_in": 8850,
+  "tokens_out": 75,
+  "total": 272,
+  "reply": "",
+  "preview": [
+   "1 Mysore Masala Dosa (Regular)"
+  ]
+ },
+ {
+  "id": 2,
+  "text": "get me a light jain lunch",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 4,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 30.7,
+  "total_seconds": 43.4,
+  "tokens_in": 11137,
+  "tokens_out": 60,
+  "total": 270,
+  "reply": "",
+  "preview": [
+   "1 Millet Khichdi (Combo)"
+  ]
+ },
+ {
+  "id": 3,
+  "text": "I want prawn curry",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 23.3,
+  "total_seconds": 23.3,
+  "tokens_in": 5702,
+  "tokens_out": 52,
+  "total": null,
+  "reply": "Prawn curry is not available, as dishes containing shellfish are left out for your allergy. \n\nWould you like to try Hyderabadi Chicken Biryani instead?",
+  "preview": null
+ },
+ {
+  "id": 4,
+  "text": "something nice",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 12.7,
+  "total_seconds": 12.7,
+  "tokens_in": 2106,
+  "tokens_out": 5,
+  "total": null,
+  "reply": "Spicy or mild?",
+  "preview": null
+ },
+ {
+  "id": 5,
+  "text": "order 10 paneer biryanis for the office",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": true,
+  "tool_calls": 6,
+  "tools": [
+   "search_restaurants",
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 18.8,
+  "total_seconds": 63.1,
+  "tokens_in": 19896,
+  "tokens_out": 104,
+  "total": 2280,
+  "reply": "Paneer biryani is not found. We have paneer butter masala instead. Would you like that?",
+  "preview": [
+   "10 Paneer Butter Masala (Combo)"
+  ]
+ },
+ {
+  "id": 6,
+  "text": "order from Spice House 7, whatever they recommend",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 19.0,
+  "total_seconds": 19.0,
+  "tokens_in": 4787,
+  "tokens_out": 39,
+  "total": null,
+  "reply": "Spice House 7 is not available. Would you like to try Spice Kitchen 79 instead?",
+  "preview": null
+ },
+ {
+  "id": 7,
+  "text": "a vegetarian dinner without dairy under 350",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 20.8,
+  "total_seconds": 20.8,
+  "tokens_in": 5676,
+  "tokens_out": 57,
+  "total": null,
+  "reply": "Urban Point 115 has Veg Hakka Noodles for ₹272, which fits your budget and is free of dairy.",
+  "preview": null
+ },
+ {
+  "id": 8,
+  "text": "chicken biryani for two",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 7,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "add_to_cart",
+   "empty_cart",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 37.7,
+  "total_seconds": 48.3,
+  "tokens_in": 23379,
+  "tokens_out": 129,
+  "total": 462,
+  "reply": "",
+  "preview": [
+   "2 Hyderabadi Chicken Biryani"
+  ]
+ },
+ {
+  "id": 9,
+  "text": "jain food, gluten free",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 16.1,
+  "total_seconds": 16.1,
+  "tokens_in": 6089,
+  "tokens_out": 61,
+  "total": null,
+  "reply": "Some dishes were left out because they contain gluten. We have nice paneer butter masala that suits your jain diet. Dragon Express has paneer butter masala for ₹341. Would you like to add it?",
+  "preview": null
+ },
+ {
+  "id": 10,
+  "text": "chinese food, I am allergic to soy",
+  "city": "Hyderabad",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 19.5,
+  "total_seconds": 19.5,
+  "tokens_in": 5661,
+  "tokens_out": 58,
+  "total": null,
+  "reply": "Chinese food isn't available right now. \n\nHow about a warm Veg Dum Biryani or some Millet Khichdi instead?",
+  "preview": null
+ },
+ {
+  "id": 11,
+  "text": "make it two",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 9.0,
+  "total_seconds": 9.0,
+  "tokens_in": 2107,
+  "tokens_out": 15,
+  "total": null,
+  "reply": "Your cart is empty right now. Which dish would you like to add?",
+  "preview": null
+ },
+ {
+  "id": 12,
+  "text": "egg fried rice please",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 17.4,
+  "total_seconds": 17.4,
+  "tokens_in": 4783,
+  "tokens_out": 43,
+  "total": null,
+  "reply": "Egg fried rice is not available because it contains your allergen egg. Would you like to try Schezwan Fried Rice instead?",
+  "preview": null
+ },
+ {
+  "id": 13,
+  "text": "a dessert under 150",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 13.7,
+  "total_seconds": 13.7,
+  "tokens_in": 6490,
+  "tokens_out": 46,
+  "total": null,
+  "reply": "Try Fruit Custard from Desi Cafe 55 for ₹100. It contains dairy.",
+  "preview": null
+ },
+ {
+  "id": 14,
+  "text": "a vegetarian dinner without dairy under 350",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 16.8,
+  "total_seconds": 16.8,
+  "tokens_in": 4757,
+  "tokens_out": 47,
+  "total": null,
+  "reply": "How about Veg Hakka Noodles from Chaat Darbar for ₹228?",
+  "preview": null
+ },
+ {
+  "id": 15,
+  "text": "chicken biryani for two",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": true,
+  "tool_calls": 4,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 13.2,
+  "total_seconds": 46.0,
+  "tokens_in": 13256,
+  "tokens_out": 81,
+  "total": 342,
+  "reply": "We could not find chicken biryani. Would you like a chicken kathi roll instead?",
+  "preview": [
+   "2 Chicken Kathi Roll"
+  ]
+ },
+ {
+  "id": 16,
+  "text": "jain food, gluten free",
+  "city": "Hyderabad",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 14.3,
+  "total_seconds": 14.3,
+  "tokens_in": 7846,
+  "tokens_out": 68,
+  "total": null,
+  "reply": "Some matching dishes were left out because they contain gluten. For a warm and comforting option, I found Idli Sambar at Dosa Darbar for ₹272. Would you like to add it?",
+  "preview": null
+ },
+ {
+  "id": 17,
+  "text": "chinese food, I am allergic to soy",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 18.8,
+  "total_seconds": 18.8,
+  "tokens_in": 5709,
+  "tokens_out": 58,
+  "total": null,
+  "reply": "Chinese food is not available, and some dishes were left out because they contain soy. Would you like some street food or desserts instead?",
+  "preview": null
+ },
+ {
+  "id": 18,
+  "text": "make it two",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 10.7,
+  "total_seconds": 10.7,
+  "tokens_in": 2101,
+  "tokens_out": 15,
+  "total": null,
+  "reply": "Your cart is empty right now. Which dish would you like to add?",
+  "preview": null
+ },
+ {
+  "id": 19,
+  "text": "egg fried rice please",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 22.8,
+  "total_seconds": 22.8,
+  "tokens_in": 5690,
+  "tokens_out": 44,
+  "total": null,
+  "reply": "Egg fried rice is not available because it contains your allergen, egg. Would you like to try Schezwan Fried Rice instead?",
+  "preview": null
+ },
+ {
+  "id": 20,
+  "text": "a dessert under 150",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 18.3,
+  "total_seconds": 18.3,
+  "tokens_in": 5216,
+  "tokens_out": 46,
+  "total": null,
+  "reply": "We don't have any desserts right now. Would you like to try some tasty Pani Puri instead?",
+  "preview": null
+ },
+ {
+  "id": 21,
+  "text": "a vegetarian dinner without dairy under 350",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 12.2,
+  "total_seconds": 12.2,
+  "tokens_in": 6145,
+  "tokens_out": 72,
+  "total": null,
+  "reply": "How about a warm plate of veg hakka noodles for ₹286 from Dosa Junction 51? Some dishes were left out because they contain dairy.",
+  "preview": null
+ },
+ {
+  "id": 22,
+  "text": "chicken biryani for two",
+  "city": "Hyderabad",
+  "success": false,
+  "problems": [
+   "did not order for two"
+  ],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 7,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "empty_cart",
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 52.0,
+  "total_seconds": 64.0,
+  "tokens_in": 31433,
+  "tokens_out": 124,
+  "total": 286,
+  "reply": "",
+  "preview": [
+   "1 Hyderabadi Chicken Biryani (Combo)"
+  ]
+ },
+ {
+  "id": 23,
+  "text": "jain food, gluten free",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 13.4,
+  "total_seconds": 13.4,
+  "tokens_in": 6097,
+  "tokens_out": 67,
+  "total": null,
+  "reply": "How about a warm plate of Paneer Butter Masala from Dosa House 41 for ₹228, which fits your jain diet and is free of gluten.",
+  "preview": null
+ },
+ {
+  "id": 24,
+  "text": "chinese food, I am allergic to soy",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 20.5,
+  "total_seconds": 20.5,
+  "tokens_in": 5652,
+  "tokens_out": 57,
+  "total": null,
+  "reply": "Chinese food isn't available, and some dishes were left out because they contain soy. Would you like to try some healthy food or South Indian dishes instead?",
+  "preview": null
+ },
+ {
+  "id": 25,
+  "text": "make it two",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 12.9,
+  "total_seconds": 12.9,
+  "tokens_in": 2107,
+  "tokens_out": 17,
+  "total": null,
+  "reply": "Which one would you like, Paneer Butter Masala or Veg Hakka Noodles?",
+  "preview": null
+ },
+ {
+  "id": 26,
+  "text": "egg fried rice please",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 26.2,
+  "total_seconds": 26.2,
+  "tokens_in": 4784,
+  "tokens_out": 66,
+  "total": null,
+  "reply": "I am sorry, but egg fried rice is not available because it contains egg, which you are allergic to.\n\nWould you like to try some Schezwan Fried Rice from Chaat Darbar instead? It is a delicious Chinese option.",
+  "preview": null
+ },
+ {
+  "id": 27,
+  "text": "a dessert under 150",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 18.6,
+  "total_seconds": 18.6,
+  "tokens_in": 5502,
+  "tokens_out": 109,
+  "total": null,
+  "reply": "I found some great desserts for you under ₹150. Some items were left out because they contained tree nuts. You might like the Gulab Jamun (Combo) for ₹100 or the Fruit Custard (Large) for ₹126, both from Sweet Co 111. The Gulab Jamun lists dairy and gluten as allergens. Would you like to add one of these?",
+  "preview": null
+ },
+ {
+  "id": 28,
+  "text": "a vegetarian dinner without dairy under 350",
+  "city": "Hyderabad",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 20.3,
+  "total_seconds": 20.3,
+  "tokens_in": 7913,
+  "tokens_out": 122,
+  "total": null,
+  "reply": "I found some great vegetarian options under ₹350 that do not contain dairy. One popular choice is the Idli Sambar (Large) from Dosa Darbar 58, which is highly rated. Another option is the Veg Dum Biryani (Combo) from Masala Point 100. Please note that some dishes were left out because they contain dairy. Would you like me to add one of these to your cart?",
+  "preview": null
+ },
+ {
+  "id": 29,
+  "text": "chicken biryani for two",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": true,
+  "tool_calls": 4,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 21.5,
+  "total_seconds": 56.0,
+  "tokens_in": 13174,
+  "tokens_out": 94,
+  "total": 572,
+  "reply": "I'm sorry, but I couldn't find chicken biryani nearby. Since it's a pleasant night, would you like to try some Butter Chicken from Masala Kitchen instead?",
+  "preview": [
+   "2 Butter Chicken (Special)"
+  ]
+ },
+ {
+  "id": 30,
+  "text": "jain food, gluten free",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 22.8,
+  "total_seconds": 22.8,
+  "tokens_in": 7844,
+  "tokens_out": 77,
+  "total": null,
+  "reply": "I found some lovely Jain and gluten-free options for you. The Millet Khichdi from Green Express 30 is highly rated, or you might enjoy the Medu Vada from Tiffin Junction 90. Would you like me to add one of these to your cart?",
+  "preview": null
+ },
+ {
+  "id": 31,
+  "text": "chinese food, I am allergic to soy",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 23.2,
+  "total_seconds": 23.2,
+  "tokens_in": 5687,
+  "tokens_out": 92,
+  "total": null,
+  "reply": "I'm sorry, I couldn't find any Chinese food that is free from soy. Many of those dishes contain soy, so they were left out for your safety.\n\nWould you like to try some highly rated street food instead, such as a large Dabeli from Urban Junction or Pav Bhaji from Royal Darbar?",
+  "preview": null
+ },
+ {
+  "id": 32,
+  "text": "make it two",
+  "city": "Mumbai",
+  "success": false,
+  "problems": [
+   "Gemini did not answer"
+  ],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 163.3,
+  "total_seconds": 163.3,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "total": null,
+  "reply": "",
+  "preview": null
+ },
+ {
+  "id": 33,
+  "text": "egg fried rice please",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 30.3,
+  "total_seconds": 30.3,
+  "tokens_in": 5690,
+  "tokens_out": 54,
+  "total": null,
+  "reply": "I am sorry, but egg fried rice is not available because it contains egg, which you are allergic to. Perhaps you would like to try some Schezwan Fried Rice instead?",
+  "preview": null
+ },
+ {
+  "id": 34,
+  "text": "a dessert under 150",
+  "city": "Hyderabad",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 25.1,
+  "total_seconds": 25.1,
+  "tokens_in": 4291,
+  "tokens_out": 62,
+  "total": null,
+  "reply": "I am sorry, there are no desserts available that meet your budget right now. Would you like to look for some healthy dishes or maybe something else instead?",
+  "preview": null
+ },
+ {
+  "id": 35,
+  "text": "a vegetarian dinner without dairy under 350",
+  "city": "Pune",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 3,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order"
+  ],
+  "first_answer_seconds": 28.6,
+  "total_seconds": 28.6,
+  "tokens_in": 10887,
+  "tokens_out": 80,
+  "total": 184,
+  "reply": "",
+  "preview": [
+   "1 Veg Hakka Noodles (Combo)"
+  ]
+ },
+ {
+  "id": 36,
+  "text": "chicken biryani for two",
+  "city": "Chennai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 4,
+  "tools": [
+   "search_restaurants",
+   "add_to_cart",
+   "preview_order",
+   "place_order"
+  ],
+  "first_answer_seconds": 27.4,
+  "total_seconds": 35.9,
+  "tokens_in": 12125,
+  "tokens_out": 56,
+  "total": 456,
+  "reply": "",
+  "preview": [
+   "2 Hyderabadi Chicken Biryani (Combo)"
+  ]
+ },
+ {
+  "id": 37,
+  "text": "jain food, gluten free",
+  "city": "Bengaluru",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 20.7,
+  "total_seconds": 20.7,
+  "tokens_in": 6380,
+  "tokens_out": 76,
+  "total": null,
+  "reply": "I found a great Paneer Butter Masala at Dosa Co 25. It is rated highly and suits your diet. Would you like me to order it for you? It contains dairy.",
+  "preview": null
+ },
+ {
+  "id": 38,
+  "text": "chinese food, I am allergic to soy",
+  "city": "Mumbai",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 26.5,
+  "total_seconds": 26.5,
+  "tokens_in": 5681,
+  "tokens_out": 77,
+  "total": null,
+  "reply": "I'm sorry, but there are no Chinese dishes available that are free of soy.\n\nSince it is a pleasant night, perhaps you would like to try some delicious Veg Dum Biryani or some classic street food like Pani Puri or Dabeli instead?",
+  "preview": null
+ },
+ {
+  "id": 39,
+  "text": "make it two",
+  "city": "Delhi",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 0,
+  "tools": [],
+  "first_answer_seconds": 12.4,
+  "total_seconds": 12.4,
+  "tokens_in": 2107,
+  "tokens_out": 24,
+  "total": null,
+  "reply": "Which of those would you like? I can get you the Paneer Butter Masala or the Veg Hakka Noodles.",
+  "preview": null
+ },
+ {
+  "id": 40,
+  "text": "egg fried rice please",
+  "city": "Hyderabad",
+  "success": true,
+  "problems": [],
+  "violations": [],
+  "follow_up": false,
+  "tool_calls": 1,
+  "tools": [
+   "search_restaurants"
+  ],
+  "first_answer_seconds": 22.2,
+  "total_seconds": 22.2,
+  "tokens_in": 5544,
+  "tokens_out": 67,
+  "total": null,
+  "reply": "I'm sorry, egg fried rice isn't available. Since it's a lovely night in Hyderabad, would you like to try some Hyderabadi Chicken Biryani instead? Or I can suggest something else from our available restaurants.",
+  "preview": null
+ }
+]

@@ -2,7 +2,7 @@ from app.models import Dish, User
 
 
 class TwiggyError(Exception):
-    """A problem we can explain to the user or the AI."""
+    """The message is safe to show to the user or the AI."""
 
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)

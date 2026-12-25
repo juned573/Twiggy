@@ -7,7 +7,7 @@ FOLDER = Path("data/raw/twiggy_genie_v1")
 restaurants = json.loads((FOLDER / "restaurants.json").read_text(encoding="utf-8-sig"))
 dishes = json.loads((FOLDER / "dishes.json").read_text(encoding="utf-8-sig"))
 
-# If a dish name has one of these words, we expect that allergen
+# Words in a dish name that hint at an allergen
 EXPECTED = {
     "peanut": ["peanut", "groundnut"],
     "tree_nut": ["cashew", "kaju", "almond", "badam", "pista", "pistachio", "walnut"],

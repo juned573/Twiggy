@@ -277,7 +277,7 @@ export function showProfile() {
 }
 
 export function startAccount() {
-  $("#auth").noValidate = true; // we show our own messages, in the page's language
+  $("#auth").noValidate = true; // the browser's own messages ignore the page's language
   $("#auth").onsubmit = submitAuth;
   $("#switch").onclick = () => {
     showAuthForm(!joining);
@@ -290,7 +290,7 @@ export function startAccount() {
     afterAddress = null;
     announce("address-cancelled");
   });
-  // A new user has to answer, because we can't guess an allergy
+  // New users can't skip this: allergies can't be guessed
   $("#prefs").addEventListener("cancel", (event) => {
     if (!state.user.choices_made) event.preventDefault();
   });

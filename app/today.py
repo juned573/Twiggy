@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api")
 
 INDIA = timezone(timedelta(hours=5, minutes=30))
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"  # free, needs no key
-KEEP_FOR = 30 * 60  # seconds before we ask for the weather again
+KEEP_FOR = 30 * 60  # seconds, the weather doesn't change faster
 HOT, COLD = 32, 18  # degrees Celsius
 RAINY = {*range(51, 68), *range(80, 83), *range(95, 100)}  # WMO weather codes
 
