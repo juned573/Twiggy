@@ -1,0 +1,316 @@
+// Front page, sign up, log in, food choices, address and profile.
+
+import { $, $$, announce, calm, rupees, safe, state, wait } from "./core.js";
+import { api, setToken } from "./api.js";
+import * as words from "./words.js";
+import { U, setText } from "./words.js";
+import { bowl } from "./shop.js";
+import { showInfo } from "./menu.js";
+
+const FULL_NAME = /^[^\d<>@]{2,60}$/;
+const USERNAME = /^[a-z][a-z0-9_.]{2,19}$/i;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+const TAGLINES = [
+  ["Hungry? Go on, make a wish.", "भूख लगी है? बस एक ख्वाहिश कीजिए।"],
+  ["A whole thali of choices, all for you.", "पसंद से भरी पूरी थाली, सिर्फ़ आपके लिए।"],
+  ["From first bite to last sweet, we bring it home.", "पहले निवाले से आख़िरी मिठाई तक, सब आपके घर।"],
+];
+const tagline = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+export const paintTagline = () => ($("#tag").textContent = U(...tagline));
+
+// ---- the thali animation
+
+const ORBIT = [
+  "Hyderabadi Chicken Biryani", "Paneer Butter Masala", "Pani Puri", "Gulab Jamun",
+  "Rogan Josh", "Dabeli", "Jeera Rice", "Butter Chicken", "Dal Makhani",
+];
+
+function moveThaliToCentre() {
+  const stage = $("#stage");
+  stage.style.transition = "none";
+  stage.classList.add("home");
+  const box = stage.getBoundingClientRect();
+  stage.style.setProperty("--dx", `${innerWidth / 2 - box.x - box.width / 2}px`);
+  stage.style.setProperty("--dy", `${innerHeight / 2 - box.y - box.height / 2}px`);
+  stage.classList.remove("home");
+  stage.offsetWidth; // makes the browser apply this before the animation starts
+  stage.style.transition = "";
+}
+
+const pause = (ms) => wait(calm ? 0 : ms);
+
+export async function showFrontPage() {
+  $("#front").hidden = false;
+  $("#orbit").innerHTML = ORBIT.map(
+    (food, i) =>
+      `<div style="--pa:${i * 40}deg;--pr:${i % 2 ? 18 : 36}cqw;--ra:${i * 40 + 360}deg">
+        <img src="${bowl(food)}" alt=""></div>`,
+  ).join("");
+  $("#logo").innerHTML = [..."Twiggy"]
+    .map((letter, i) => `<span aria-hidden="true" style="--d:${i * 0.07}s">${letter}</span>`)
+    .join("");
+  moveThaliToCentre();
+  await pause(1900);
+  $("#stage").classList.add("ring");
+  await pause(1500);
+  $("#stage").classList.add("home");
+  $("#front").classList.add("set");
+  await pause(500);
+  $("#panel").classList.add("on");
+}
+
+async function leaveFrontPage() {
+  $("#panel").classList.remove("on");
+  $("#front").classList.remove("set");
+  await pause(300);
+  moveThaliToCentre();
+  $("#stage").classList.remove("ring");
+  await pause(1500);
+  $("#front").classList.add("go");
+  await pause(700);
+  $("#front").hidden = true;
+}
+
+// ---- sign up and log in
+
+let joining = false;
+
+export function showAuthForm(join) {
+  joining = join;
+  showProblem("");
+  $$("#auth .new").forEach((field) => (field.hidden = !join));
+  $("#upass").value = "";
+  $("#upass").autocomplete = join ? "new-password" : "current-password";
+  setText($("#ahead"), join ? "Create your account" : "Log in");
+  setText($("#ulabel"), join ? "Username" : "Username or email");
+  setText($("#abtn"), join ? "Create account" : "Log in");
+  setText($("#aask"), join ? "Already have an account?" : "New to Twiggy?");
+  setText($("#switch"), join ? "Log in" : "Create an account");
+}
+
+function showProblem(text) {
+  $("#autherr").hidden = !text;
+  $("#autherr").textContent = text;
+}
+
+// Quick checks in the user's language. The server checks everything again.
+function formProblem({ name, username, email, password }) {
+  if (joining && !FULL_NAME.test(name)) {
+    return U("Please enter your full name, letters only.", "अपना पूरा नाम लिखिए, सिर्फ़ अक्षर।");
+  }
+  if (joining && !USERNAME.test(username)) {
+    return U(
+      "A username has 3 to 20 letters or numbers, no spaces, and starts with a letter.",
+      "यूज़रनेम में 3 से 20 अक्षर या अंक हों, जगह न हो, और अक्षर से शुरू हो।",
+    );
+  }
+  if (joining && !EMAIL.test(email)) {
+    return U("Please enter a full email address, like name@example.com.", "पूरा ईमेल लिखिए, जैसे name@example.com।");
+  }
+  if (joining && password.length < 8) {
+    return U("The password needs at least 8 characters.", "पासवर्ड में कम से कम 8 अक्षर हों।");
+  }
+  if (!username || !password) {
+    return U("Please fill in both boxes.", "दोनों जगह भरिए।");
+  }
+  return "";
+}
+
+let sending = false;
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (sending) return;
+  const form = {
+    name: $("#fname").value.trim(),
+    username: $("#uname").value.trim(),
+    email: $("#email").value.trim(),
+    password: $("#upass").value,
+    city: $("#acity").value,
+  };
+  const problem = formProblem(form);
+  if (problem) return showProblem(problem);
+
+  sending = true;
+  $("#abtn").disabled = true;
+  showProblem("");
+  try {
+    const reply = joining
+      ? await api("POST", "/auth/signup", form)
+      : await api("POST", "/auth/login", { login: form.username, password: form.password });
+    setToken(reply.token);
+    await Promise.all([new Promise((ready) => announce("signed-in", ready)), leaveFrontPage()]);
+    $("#upass").value = "";
+  } catch (error) {
+    if (error.status === 401) {
+      showProblem(
+        U(
+          "This username, email or password is not right. New here? Create an account below.",
+          "यूज़रनेम, ईमेल या पासवर्ड सही नहीं है। नए हैं? नीचे अकाउंट बनाइए।",
+        ),
+      );
+    } else {
+      showProblem(error.message);
+    }
+  } finally {
+    sending = false;
+    $("#abtn").disabled = false;
+  }
+}
+
+export async function logOut() {
+  await api("POST", "/auth/logout").catch(() => {});
+  setToken(null);
+  location.reload();
+}
+
+// ---- food choices: diet, allergies and today's budget
+
+let diet = null;
+let allergens = null; // null means the user has not answered yet
+let afterChoices = null;
+
+export const loadProfile = () => api("GET", "/profile");
+
+// main.js loads the dishes again here, so no box closes over an old list
+let reload = async () => {};
+export const whenProfileChanges = (action) => (reload = action);
+
+export async function saveProfile(changes) {
+  const { city, budget } = state.user;
+  const profile = { diet: state.user.diet, allergens: state.user.allergens, city, budget };
+  state.user = await api("PUT", "/profile", { ...profile, ...changes });
+  await reload();
+}
+
+export function openChoices(then = null) {
+  afterChoices = then;
+  const known = state.user.choices_made;
+  diet = known ? state.user.diet : null;
+  allergens = known ? [...state.user.allergens] : null;
+  $("#budget").value = known ? state.user.budget : 900;
+  drawChoices();
+  if (!$("#prefs").open) $("#prefs").showModal();
+}
+
+export function drawChoices() {
+  $("#allergy").innerHTML =
+    words.ALLERGENS.map(
+      (key) =>
+        `<button type="button" class="chip" data-al="${key}">${words.allergenName(key)}</button>`,
+    ).join("") +
+    `<button type="button" class="chip" data-al="none">${U("No allergies", "कोई एलर्जी नहीं")}</button>`;
+  for (const button of $$("[data-diet]")) {
+    button.setAttribute("aria-pressed", button.dataset.diet === diet);
+  }
+  for (const button of $$("[data-al]")) {
+    const key = button.dataset.al;
+    const chosen = key === "none" ? allergens?.length === 0 : allergens?.includes(key);
+    button.setAttribute("aria-pressed", Boolean(chosen));
+  }
+  $("#bud").textContent = rupees(Number($("#budget").value));
+  $("#prefok").disabled = !diet || !allergens;
+}
+
+function chooseAllergen(key) {
+  if (key === "none") {
+    allergens = [];
+  } else {
+    const chosen = new Set(allergens);
+    chosen.has(key) ? chosen.delete(key) : chosen.add(key);
+    allergens = chosen.size ? [...chosen] : null;
+  }
+  drawChoices();
+}
+
+// ---- delivery address: asked once, then remembered
+
+let afterAddress = null;
+
+export function openAddress({ then = null, cancelText } = {}) {
+  afterAddress = then;
+  const form = $("#aform");
+  form.reset();
+  form.elements.city.value = state.user.city;
+  $("#acancel").textContent = cancelText || U("Cancel", "रद्द करें");
+  $("#address").showModal();
+}
+
+async function submitAddress(event) {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  form.delete("city"); // the server uses the city from the profile
+  state.user = await api("PUT", "/profile/address", Object.fromEntries(form));
+  const then = afterAddress;
+  afterAddress = null;
+  $("#address").close();
+  announce("address-saved");
+  then?.();
+}
+
+// ---- profile
+
+export function showProfile() {
+  const { user, orders } = state;
+  const diets = {
+    nonveg: U("Non-veg", "नॉन-वेज"),
+    eggetarian: U("Veg and egg", "वेज और अंडा"),
+    veg: U("Veg", "वेज"),
+    jain: U("Jain", "जैन"),
+  };
+  const rows = [
+    [U("Username", "यूज़रनेम"), user.username],
+    [U("Email", "ईमेल"), user.email],
+    [U("City", "शहर"), words.cityName(user.city)],
+    [U("Address", "पता"), user.address || U("Asked when you order", "ऑर्डर करते समय पूछेंगे")],
+    [U("I eat", "मैं खाता/खाती हूँ"), diets[user.diet]],
+    [U("Allergies", "एलर्जी"), user.allergens.map(words.allergenName).join(", ") || U("None", "कोई नहीं")],
+    [U("Today's budget", "आज का बजट"), rupees(user.budget)],
+    [U("Orders", "ऑर्डर"), orders.length],
+  ];
+  showInfo(
+    `<h2>${safe(user.name)}</h2><div style="margin-top:14px">` +
+      rows.map(([label, value]) => `<div class="row"><span>${label}</span><b>${safe(value)}</b></div>`).join("") +
+      "</div>",
+  );
+}
+
+export function startAccount() {
+  $("#auth").noValidate = true; // we show our own messages, in the page's language
+  $("#auth").onsubmit = submitAuth;
+  $("#switch").onclick = () => {
+    showAuthForm(!joining);
+    $(joining ? "#fname" : "#uname").focus();
+  };
+  $("#budget").oninput = () => ($("#bud").textContent = rupees(Number($("#budget").value)));
+  $("#aform").onsubmit = submitAddress;
+  $("#address").addEventListener("close", () => {
+    if (!afterAddress) return;
+    afterAddress = null;
+    announce("address-cancelled");
+  });
+  // A new user has to answer, because we can't guess an allergy
+  $("#prefs").addEventListener("cancel", (event) => {
+    if (!state.user.choices_made) event.preventDefault();
+  });
+  $("#prefs form").onsubmit = async (event) => {
+    event.preventDefault();
+    $("#prefok").disabled = true;
+    try {
+      await saveProfile({ diet, allergens, budget: Number($("#budget").value) });
+      $("#prefs").close();
+      afterChoices?.();
+    } finally {
+      $("#prefok").disabled = false;
+    }
+  };
+  $("#prefs").addEventListener("click", (event) => {
+    const data = event.target.closest("button")?.dataset;
+    if (data?.diet) {
+      diet = data.diet;
+      drawChoices();
+    }
+    if (data?.al) chooseAllergen(data.al);
+  });
+}

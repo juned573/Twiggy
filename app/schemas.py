@@ -1,6 +1,13 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 Email = Annotated[
@@ -28,10 +35,20 @@ ALLERGEN_WORDS = {
 }
 
 
+def known_city(city: str) -> str:
+    for known in CITIES:
+        if known.lower() == city.strip().lower():
+            return known
+    raise ValueError(f"Twiggy only delivers in: {CITIES}")
+
+
+City = Annotated[str, AfterValidator(known_city)]
+
+
 class Profile(BaseModel):
     diet: Diet
     allergens: list[str] = []
-    city: str
+    city: City
     budget: int = Field(default=500, gt=0)
 
     @field_validator("allergens")
@@ -47,29 +64,61 @@ class Profile(BaseModel):
             found.update(names)
         return sorted(found)
 
-    @field_validator("city")
-    @classmethod
-    def clean_city(cls, city: str) -> str:
-        for known in CITIES:
-            if known.lower() == city.strip().lower():
-                return known
-        raise ValueError(f"Twiggy only delivers in: {CITIES}")
+
+class ProfileUpdate(Profile):
+    # Left out: keep the old address
+    address: str | None = Field(None, min_length=5, max_length=300)
 
 
-class ProfileWithAddress(Profile):
+class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    address: str = Field(min_length=5, max_length=300)
+    name: str
+    username: str | None
+    email: str
+    address: str
+    city: str
+    diet: Diet
+    allergens: list[str]
+    budget: int
+    choices_made: bool
 
 
-class SignUp(ProfileWithAddress):
+Text = StringConstraints(strip_whitespace=True, max_length=80)
+
+
+class Address(BaseModel):
+    home: Annotated[str, Text, Field(min_length=1)]
+    block: Annotated[str, Text] = ""
+    street: Annotated[str, Text, Field(min_length=3)]
+    area: Annotated[str, Text] = ""
+    pin: str = Field(pattern=r"^[1-9][0-9]{5}$")
+
+    def in_one_line(self, city: str) -> str:
+        parts = [self.home, self.block, self.street, self.area, f"{city} {self.pin}"]
+        return ", ".join(part for part in parts if part)
+
+
+class SignUp(BaseModel):
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=2, max_length=60),
+        Field(pattern=r"^[^\d<>@]+$"),
+    ]
+    username: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z][A-Za-z0-9_.]{2,19}$"
+        ),
+    ]
     email: Email
     password: str = Field(min_length=8, max_length=128)
+    city: City
 
 
 class Login(BaseModel):
-    email: Email
-    password: str
+    login: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True)]
+    password: str = Field(max_length=128)
 
 
 class TokenOut(BaseModel):

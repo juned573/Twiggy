@@ -1,5 +1,6 @@
 """The MCP server: lets AI apps use Twiggy through 8 tools."""
 
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
@@ -78,7 +79,9 @@ class SearchOut(BaseModel):
 
 @mcp.tool(annotations=READ_ONLY)
 def search_restaurants(
-    text: Annotated[str | None, Field(description="Words in the dish name")] = None,
+    text: Annotated[
+        str | None, Field(description="Words in a dish or restaurant name")
+    ] = None,
     cuisine: catalogue.Cuisine | None = None,
     veg_only: bool = False,
     max_price: Annotated[
@@ -95,6 +98,9 @@ def search_restaurants(
     avoid_allergens: Annotated[
         list[catalogue.Allergen], Field(description="Besides the profile's")
     ] = [],
+    restaurant_id: Annotated[
+        str | None, Field(description="Search in this restaurant only")
+    ] = None,
     limit: Annotated[int, Field(ge=1, le=20, description="Restaurants")] = 8,
 ) -> SearchOut:
     """Find open restaurants in the user's city, with dishes that are allowed for them."""
@@ -109,15 +115,20 @@ def search_restaurants(
             min_spice=min_spice,
             max_spice=max_spice,
             avoid_allergens=avoid_allergens,
+            restaurant_id=restaurant_id,
             limit=limit,
         )
-        found = catalogue.search(session, user, filters)
+        hidden = Counter()
+        found = catalogue.search(session, user, filters, hidden)
         price = max_price or user.budget
-        return SearchOut(
-            message=f"{len(found)} restaurants in {user.city}, "
-            f"dishes up to Rs {price}, diet: {user.diet}",
-            restaurants=found,
+        message = (
+            f"{len(found)} restaurants in {user.city}, "
+            f"dishes up to Rs {price}, diet: {user.diet}."
         )
+        if hidden:
+            reasons = ", ".join(f"{n}: {why}" for why, n in hidden.most_common(3))
+            message += f" Tell the user why matching dishes were left out ({reasons})."
+        return SearchOut(message=message, restaurants=found)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -134,7 +145,10 @@ def add_to_cart(
         int, Field(ge=0, le=50, description="The new total quantity. 0 removes it")
     ] = 1,
 ) -> cart.CartOut:
-    """Set how many of a dish are in the cart. This replaces the old quantity."""
+    """Set how many of a dish are in the cart. This replaces the old quantity.
+
+    "For two" or "make it two" means quantity 2.
+    """
     with signed_in() as (session, user):
         change = cart.CartChange(dish_id=dish_id, quantity=quantity)
         return cart.set_quantity(session, user, change)

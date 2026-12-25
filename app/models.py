@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ARRAY, CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import ARRAY, JSON, CheckConstraint, DateTime, ForeignKey, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -13,15 +13,19 @@ class User(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(server_default="")
+    username: Mapped[str | None] = mapped_column(unique=True)
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str | None]  # never the real password
-    address: Mapped[str]
+    address: Mapped[str]  # empty until the user gives one
     city: Mapped[str]
     lat: Mapped[float]
     lng: Mapped[float]
     diet: Mapped[str]
     allergens: Mapped[list[str]] = mapped_column(ARRAY(String))
     budget: Mapped[int]
+    # False until a new user has told us their diet and allergies
+    choices_made: Mapped[bool] = mapped_column(server_default=true())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -115,4 +119,33 @@ class OrderItem(Base):
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
     name: Mapped[str]
     price: Mapped[int]  # the price at the time of ordering
+    quantity: Mapped[int]
+
+
+class Chat(Base):
+    __tablename__ = "chats"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    confirmation_id: Mapped[str | None]  # the preview waiting for the user's yes
+    history: Mapped[list | None] = mapped_column(JSON)  # what Gemini should remember
+    wish: Mapped[str | None]  # food to look for after the current order
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Group(Base):
+    __tablename__ = "groups"
+
+    code: Mapped[str] = mapped_column(primary_key=True)  # the secret in the link
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id"))  # once placed
+
+
+class GroupItem(Base):
+    __tablename__ = "group_items"
+    __table_args__ = (CheckConstraint("quantity > 0"),)
+
+    code: Mapped[str] = mapped_column(ForeignKey("groups.code"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
     quantity: Mapped[int]

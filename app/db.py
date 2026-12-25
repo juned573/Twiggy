@@ -22,7 +22,8 @@ engine = create_engine(
     pool_pre_ping=True,
     connect_args={"ssl_context": ssl_context},
 )
-SessionLocal = sessionmaker(bind=engine)
+# Without expire_on_commit=False, every commit would cost an extra trip to the database
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):

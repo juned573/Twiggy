@@ -3,7 +3,7 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import ApiToken, User
@@ -43,6 +43,10 @@ def create_token(session: Session, user_id: int) -> str:
         )
     )
     return token  # shown once; the database keeps only the hash
+
+
+def delete_token(session: Session, token: str) -> None:
+    session.execute(delete(ApiToken).where(ApiToken.token_hash == _hash_token(token)))
 
 
 def get_user_by_token(session: Session, token: str) -> User | None:

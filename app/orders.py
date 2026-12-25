@@ -1,6 +1,7 @@
 import hashlib
 import json
 import secrets
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
@@ -8,7 +9,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import cart
-from app.models import CartItem, Confirmation, Order, OrderItem, Restaurant, User
+from app.models import (
+    CartItem,
+    Confirmation,
+    Dish,
+    Order,
+    OrderItem,
+    Restaurant,
+    User,
+)
 from app.rules import TwiggyError
 
 CONFIRMATION_LIFETIME = timedelta(minutes=10)
@@ -24,6 +33,8 @@ STAGES = [
     ("PLACED", 0),
 ]
 CAN_CANCEL = {"PLACED", "ACCEPTED"}  # before cooking starts
+CANCEL_SECONDS = dict(STAGES)["PREPARING"]
+FINISHED = {"DELIVERED", "CANCELLED"}
 
 
 class PreviewOut(BaseModel):
@@ -55,6 +66,8 @@ class OrderOut(BaseModel):
     eta_minutes: int
     placed_at: datetime
     can_cancel: bool
+    seconds_to_cancel: int
+    age_seconds: int
 
 
 class PlaceResult(BaseModel):
@@ -69,6 +82,10 @@ def now() -> datetime:
 
 
 def checked_cart(session: Session, user: User) -> cart.CartOut:
+    if not user.choices_made:
+        raise TwiggyError("Choose your diet and allergies in your profile first", 409)
+    if not user.address:
+        raise TwiggyError("Add a delivery address in your profile first", 409)
     basket = cart.view(session, user)
     if not basket.items:
         raise TwiggyError("The cart is empty", 409)
@@ -126,6 +143,8 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
         raise TwiggyError("This confirmation ID was already used", 409)
     if confirmation.expires_at < now():
         raise TwiggyError("This confirmation ID expired. Preview again", 409)
+    if group := cart.open_group(session, user):
+        session.refresh(group, with_for_update=True)  # no friend can add from here on
     basket = checked_cart(session, user)
     if fingerprint(user, basket) != confirmation.cart_hash:
         raise TwiggyError("The cart changed after the preview. Preview again", 409)
@@ -155,17 +174,23 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
     )
     session.add(order)
     session.flush()  # the order must exist before its items
-    for line in basket.items:
-        session.add(
+    ordered = {}
+    for line in basket.items:  # two friends can pick the same dish, so add them up
+        item = ordered.setdefault(
+            line.dish_id,
             OrderItem(
                 order_id=order.id,
                 dish_id=line.dish_id,
                 name=line.name,
                 price=line.price,
-                quantity=line.quantity,
-            )
+                quantity=0,
+            ),
         )
+        item.quantity += line.quantity
+    session.add_all(ordered.values())
     session.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    if group := cart.open_group(session, user):
+        group.order_id = order.id  # friends can now follow the order
     session.flush()
     result = PlaceResult(
         placed=True, message="Order placed", order=describe(session, order)
@@ -183,6 +208,8 @@ def update_status(order: Order) -> None:
 
 def describe(session: Session, order: Order) -> OrderOut:
     update_status(order)
+    age = int((now() - order.placed_at).total_seconds())
+    can_cancel = order.status in CAN_CANCEL
     items = session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
     return OrderOut(
         id=order.id,
@@ -201,7 +228,9 @@ def describe(session: Session, order: Order) -> OrderOut:
         address=order.address,
         eta_minutes=order.eta_minutes,
         placed_at=order.placed_at,
-        can_cancel=order.status in CAN_CANCEL,
+        can_cancel=can_cancel,
+        seconds_to_cancel=max(0, CANCEL_SECONDS - age) if can_cancel else 0,
+        age_seconds=age,
     )
 
 
@@ -240,3 +269,44 @@ def cancel(session: Session, user: User, order_id: str) -> OrderOut:
     result = describe(session, order)
     session.commit()
     return result
+
+
+def next_change(order: OrderOut) -> float | None:
+    """Seconds until this order reaches its next stage, or None if it is finished."""
+    if order.status in FINISHED:
+        return None
+    return min(start - order.age_seconds for _, start in STAGES if start > order.age_seconds)
+
+
+class UsualOut(BaseModel):
+    restaurant_name: str
+    times_ordered: int
+    items: list[OrderLine]
+    problems: list[str]
+
+
+def usual(session: Session, user: User) -> UsualOut | None:
+    """The meal this user orders most often. The newest one wins a tie."""
+    meals = {}
+    counts = Counter()
+    for order in recent(session, user, limit=20):
+        if order.status != "CANCELLED":
+            meal = tuple(sorted((line.dish_id, line.quantity) for line in order.items))
+            meals.setdefault(meal, order)
+            counts[meal] += 1
+    if not counts:
+        return None
+    meal, times = counts.most_common(1)[0]
+    problems = []
+    for dish_id, _ in meal:
+        dish = session.get(Dish, dish_id)
+        restaurant = session.get(Restaurant, dish.restaurant_id)
+        # The profile or the restaurant may have changed since then
+        if problem := cart.why_not(user, dish, restaurant):
+            problems.append(f"{dish.name}: {problem}")
+    return UsualOut(
+        restaurant_name=meals[meal].restaurant_name,
+        times_ordered=times,
+        items=meals[meal].items,
+        problems=problems,
+    )

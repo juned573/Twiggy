@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy</title>
+  <meta name="description" content="Order food from 120 restaurants by talking to Genie, in English, Hindi or Hinglish.">
+  <link rel="icon" href="/static/img/genie.webp">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Shrikhand&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+  <div id="front">
+    <div id="stage">
+      <img id="grand" src="/static/img/grand.webp" alt="A large brass thali with 37 bowls of Indian food">
+      <div id="orbit"></div>
+    </div>
+    <div id="panel">
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-ui="en" aria-pressed="true">English</button>
+        <button type="button" data-ui="hi" aria-pressed="false" lang="hi">हिंदी</button>
+        <button type="button" data-mode-btn></button>
+      </div>
+      <h1 class="word" id="logo" aria-label="Twiggy"></h1>
+      <p id="tag"></p>
+      <form id="auth" class="glass">
+        <h2 id="ahead">Log in</h2>
+        <div class="two">
+          <label class="field new" hidden>Full name<input id="fname" maxlength="60" autocomplete="name"></label>
+          <label class="field">
+            <span id="ulabel">Username or email</span>
+            <input id="uname" maxlength="120" autocomplete="username" autocapitalize="none" spellcheck="false">
+          </label>
+        </div>
+        <label class="field new" hidden>
+          Email
+          <input id="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false">
+        </label>
+        <div class="two">
+          <label class="field">
+            Password
+            <input id="upass" type="password" maxlength="100" autocomplete="current-password">
+          </label>
+          <label class="field new" id="authcity" hidden>City<select id="acity"></select></label>
+        </div>
+        <p id="autherr" class="no" role="alert" hidden></p>
+        <button class="cta" id="abtn">Log in</button>
+        <p id="anew">
+          <span id="aask">New to Twiggy?</span>
+          <button type="button" class="link" id="switch">Create an account</button>
+        </p>
+      </form>
+    </div>
+    <img class="sweet far" src="/static/img/brasmalai.webp" alt="" style="--w:190px;left:-60px;top:-50px;--x:-200px;--y:-200px">
+    <img class="sweet" src="/static/img/bkulfifalooda.webp" alt="" style="--w:230px;right:-90px;top:-70px;--x:240px;--y:-200px;--d:.1s">
+    <img class="sweet far" src="/static/img/bgulabjamun.webp" alt="" style="--w:210px;right:-70px;bottom:-60px;--x:240px;--y:200px;--d:.2s">
+    <img class="sweet far" src="/static/img/bchocolatebrownie.webp" alt="" style="--w:130px;right:120px;bottom:-62px;--x:100px;--y:240px;--d:.3s">
+  </div>
+  <div id="shop" hidden>
+    <header id="top" class="glass">
+      <button class="word" data-go="home">Twiggy</button>
+      <select id="city" aria-label="Delivery city"></select>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-ui="en" aria-pressed="true">English</button>
+        <button type="button" data-ui="hi" aria-pressed="false" lang="hi">हिंदी</button>
+        <button type="button" data-mode-btn></button>
+      </div>
+      <button class="nav" data-go="home">Home</button>
+      <button class="nav" data-card="">Menus</button>
+      <button class="nav" data-go="genie">Ask Genie</button>
+      <button class="nav" data-go="orders">Track orders</button>
+      <button class="nav" id="bag" data-go="cart"></button>
+      <button id="who" aria-label="Profile menu" aria-expanded="false"></button>
+    </header>
+    <div class="over" role="status" hidden>
+      <span></span>
+      <button aria-label="Close notice" data-ok>×</button>
+    </div>
+    <div id="menu" class="glass" hidden>
+      <p><b id="mname"></b><br><span class="soft" id="mwho"></span></p>
+      <button class="nav" data-go="profile">Your profile</button>
+      <button class="nav" data-go="prefs">Food choices and budget</button>
+      <button class="nav" data-go="address">Delivery address</button>
+      <button class="nav" data-go="orders">Orders and bills</button>
+      <button class="nav" data-go="out">Log out</button>
+    </div>
+    <main id="page-home">
+      <div id="hero" class="wrap">
+        <div>
+          <h1 id="greet"></h1>
+          <p id="sub"></p>
+          <form class="search glass" id="sform">
+            <input id="find" type="search" placeholder="Dish or restaurant" aria-label="Search dishes or restaurants">
+            <button class="cta">Search</button>
+          </form>
+        </div>
+        <div class="plate"><img id="hplate" src="/static/img/grand.webp" alt=""></div>
+      </div>
+      <section class="wrap" id="today" hidden>
+        <div class="head"><h2></h2></div>
+        <div id="now-foods"></div>
+      </section>
+      <section class="wrap">
+        <div class="head">
+          <h2>Pick a craving</h2>
+          <button class="arrow glass" data-rail="foods" data-by="-1" aria-label="Scroll back">‹</button>
+          <button class="arrow glass" data-rail="foods" data-by="1" aria-label="Scroll forward">›</button>
+        </div>
+        <div class="rail" id="foods"></div>
+      </section>
+      <section class="wrap">
+        <div id="gband" class="glass">
+          <div class="halo"><i></i><img src="/static/img/genie.webp" class="gen float" alt=""></div>
+          <div>
+            <h2>Can't decide? Ask Genie.</h2>
+            <p>Tell him your mood, your budget or a craving. He checks the menus, keeps your allergies in mind, and orders only after you say yes. हिंदी में भी बात कीजिए!</p>
+            <div class="prompts" id="prompts"></div>
+            <button class="cta" data-go="genie">Order with Genie</button>
+          </div>
+        </div>
+      </section>
+      <section class="wrap">
+        <div class="head">
+          <h2>Best rated dishes near you</h2>
+          <button class="arrow glass" data-rail="best" data-by="-1" aria-label="Scroll back">‹</button>
+          <button class="arrow glass" data-rail="best" data-by="1" aria-label="Scroll forward">›</button>
+        </div>
+        <div class="rail" id="best"></div>
+      </section>
+      <section class="wrap" id="rs">
+        <div class="head">
+          <h2 id="count"></h2>
+          <button class="chip" data-f="veg">Veg only</button>
+          <button class="chip" data-f="non">Non-veg</button>
+          <button class="chip" data-f="cheap">Under ₹300</button>
+          <button class="chip" data-f="top">Rated 4+</button>
+          <select class="chip" id="sort" aria-label="Sort restaurants">
+            <option value="rating">Best rated</option>
+            <option value="eta">Fastest</option>
+            <option value="price">Lowest price</option>
+          </select>
+        </div>
+        <div id="list"></div>
+      </section>
+      <section class="wrap"><div class="head"><h2>Explore by cuisine</h2></div><div id="cuis"></div></section>
+      <section class="wrap" id="care">
+        <h2>Good food, ordered safely</h2>
+        <div>
+          <h3>Allergies come first</h3>
+          <p class="soft">Dishes that list something you can't eat can't be added.</p>
+        </div>
+        <div>
+          <h3>You always decide</h3>
+          <p class="soft">Genie waits for your yes, and asks twice when an order is above ₹2,000.</p>
+        </div>
+      </section>
+      <footer>
+        <div class="wrap">
+          <p class="word">Twiggy</p>
+          <button data-go="orders">Track an order</button>
+          <button data-go="profile">Profile</button>
+          <button data-go="credits">Photo credits</button>
+        </div>
+      </footer>
+    </main>
+    <main id="page-rest" class="wrap" hidden></main>
+    <main id="page-orders" class="wrap" hidden></main>
+    <div id="hi" hidden>
+      <div class="talk glass">
+        <button id="shut" aria-label="Close message">×</button>
+        <h2>Hey, I'm Genie!</h2>
+        <p>I'm your AI assistant, and I'm here to help. What would you like to order today?</p>
+        <button class="cta" data-go="genie">Chat with Genie</button>
+      </div>
+      <button id="lamp" class="float" data-go="genie" aria-label="Open Genie">
+        <span class="halo"><i></i><img src="/static/img/genie.webp" class="gen" alt=""></span>
+      </button>
+    </div>
+    <nav id="tabs" class="glass">
+      <button data-go="home">Home</button>
+      <button data-card="">Menus</button>
+      <button data-go="genie">Genie</button>
+      <button data-go="cart">Cart</button>
+      <button data-go="orders">Orders</button>
+    </nav>
+  </div>
+  <div id="genie" hidden>
+    <header class="glass">
+      <div class="halo"><i></i><img src="/static/img/genie.webp" class="gen" alt=""></div>
+      <h1>Genie</h1>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-ui="en" aria-pressed="true">English</button>
+        <button type="button" data-ui="hi" aria-pressed="false" lang="hi">हिंदी</button>
+        <button type="button" data-mode-btn></button>
+      </div>
+      <button class="plain" id="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5Zm11.5-1a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button class="plain" id="gwho" data-go="prefs"></button>
+      <button class="plain" id="gcart" data-go="cart"></button>
+      <button class="cta" data-go="home">Home</button>
+    </header>
+    <div class="over" role="status" hidden>
+      <span></span>
+      <button aria-label="Close notice" data-ok>×</button>
+    </div>
+    <section id="talk" class="glass">
+      <div id="big">
+        <div class="halo"><i></i><img src="/static/img/genie.webp" class="gen" alt=""></div>
+        <p>Your wish is my order.</p>
+      </div>
+      <div id="log" aria-live="polite"></div>
+      <div id="asks"></div>
+      <button id="gmenu" class="glow" type="button" hidden></button>
+      <p id="hold" hidden></p>
+      <form id="type">
+        <input placeholder="English, हिंदी or Hinglish" aria-label="Message to Genie">
+        <button type="button" id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5"/></svg></button>
+        <button class="cta">Send</button>
+      </form>
+    </section>
+    <section id="menuside" class="glass">
+      <h2 id="mt"></h2>
+      <p class="soft" id="ms"></p>
+      <ul id="rows"></ul>
+      <div id="mini"></div>
+    </section>
+    <aside id="plateside" class="glass"><div id="plate"></div><div id="gbill"></div></aside>
+  </div>
+  <div id="peek" aria-hidden="true"></div>
+  <dialog id="prefs">
+    <form method="dialog">
+      <h2>Your food choices</h2>
+      <div>
+        <p style="font-weight:600;margin-bottom:6px">What do you eat?</p>
+        <div class="picks">
+          <button type="button" class="chip" data-diet="veg"><span class="mark "></span>Veg</button>
+          <button type="button" class="chip" data-diet="nonveg"><span class="mark non"></span>Non-veg</button>
+          <button type="button" class="chip" data-diet="eggetarian"><span class="mark non"></span>Veg and egg</button>
+          <button type="button" class="chip" data-diet="jain"><span class="mark "></span>Jain</button>
+        </div>
+      </div>
+      <div>
+        <p style="font-weight:600;margin-bottom:6px">Any allergies?</p>
+        <div class="picks" id="allergy"></div>
+      </div>
+      <label class="field">
+        <span><span>Today's budget:</span> <b id="bud"></b></span>
+        <input type="range" id="budget" min="100" max="3000" step="50" value="900">
+      </label>
+      <button class="cta" id="prefok" disabled>Show me food</button>
+    </form>
+  </dialog>
+  <dialog id="address">
+    <form id="aform">
+      <div>
+        <button type="button" class="x" data-close aria-label="Close">×</button>
+        <h2>Where should we deliver?</h2>
+        <p class="soft">We'll remember it for your next order.</p>
+      </div>
+      <div class="two">
+        <label class="field">Home or flat number<input name="home" required maxlength="20"></label>
+        <label class="field">Building or block<input name="block" maxlength="60"></label>
+      </div>
+      <label class="field">Street<input name="street" required minlength="3" maxlength="80"></label>
+      <label class="field">Area or landmark<input name="area" maxlength="80"></label>
+      <div class="two">
+        <label class="field">City<input name="city" readonly></label>
+        <label class="field">
+          PIN code
+          <input name="pin" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" title="6-digit PIN code">
+        </label>
+      </div>
+      <button class="cta">Save this address</button>
+      <button type="button" class="plain" data-close id="acancel">Cancel</button>
+    </form>
+  </dialog>
+  <dialog id="cart"></dialog>
+  <dialog id="card"></dialog>
+  <dialog id="dish"></dialog>
+  <div id="dmini" class="glass" hidden></div>
+  <dialog id="group"></dialog>
+  <dialog id="info"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
