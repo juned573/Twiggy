@@ -9,7 +9,7 @@ Order food by talking. Twiggy is a food delivery app for 6 Indian cities, with t
 Allergies, diet, the budget check and the final "yes" are enforced in code, not in the prompt.
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how.
 
-**Live app:** LIVE_LINK
+**Live app:** https://twiggy-psi-three.vercel.app
 
 ## Test logins
 
@@ -23,7 +23,7 @@ Everyone shares these two accounts, so please don't enter a real address. You ca
 ## Get a test token
 
 ```bash
-curl -X POST LIVE_LINK/api/eval/token \
+curl -X POST https://twiggy-psi-three.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget": 500}'
 ```
@@ -33,7 +33,7 @@ and `nonveg`. Allergens are `gluten`, `dairy`, `egg`, `peanut`, `tree_nut`, `soy
 
 ## Connect an AI assistant
 
-Use the address `LIVE_LINK/mcp` (Streamable HTTP) and the header `Authorization: Bearer <token>`.
+Use the address `https://twiggy-psi-three.vercel.app/mcp` (Streamable HTTP) and the header `Authorization: Bearer <token>`.
 To try it by hand, run `npx @modelcontextprotocol/inspector`.
 
 | Tool | What it does |
@@ -106,6 +106,10 @@ The times were measured on a home connection in India, with Google's free plan a
 Singapore. The last run used only the second model, Gemini 3.1 Flash-Lite, because the first one had
 reached its daily limit. The cost uses the prices of 3.5 Flash-Lite.
 
+The live site is faster, because the app runs next to the database. In a short check, a full request
+("order something spicy under 300 that arrives in 45 minutes") took 2.1 seconds to reach the
+preview, and an MCP tool call took about 0.2 seconds.
+
 **What failed and what I changed**
 
 - "Order from Spice House 7": that restaurant doesn't exist. Genie said so and stopped. Now, when a
@@ -149,8 +153,8 @@ Open http://127.0.0.1:8000.
 ## Put it online
 
 `vercel.json` holds the settings for Vercel, including the Singapore region, which is close to the
-database. Set `DATABASE_URL` and `GEMINI_API_KEY` in the project's environment variables. The
-`Dockerfile` works on any other host.
+database. Set `DATABASE_URL` and `GEMINI_API_KEY` in the project's environment variables. There is
+also a `Dockerfile` for other hosts, but I haven't built it yet.
 
 ## AI usage log
 
