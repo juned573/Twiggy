@@ -136,6 +136,7 @@ function describeStep({ name: tool, arguments: args }) {
   const dish = state.dishes.get(args.dish_id);
   const steps = {
     find_both: `Looking for a restaurant with both ${args.first} and ${args.second}`,
+    food_for_now: "Checking the weather and the time",
     get_menu: "Reading the menu",
     add_to_cart: args.quantity === 0 ? `Removing ${dish?.name}` : `Adding ${args.quantity || 1} ${dish?.name}`,
     view_cart: "Checking your cart",

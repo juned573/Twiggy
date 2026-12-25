@@ -35,6 +35,11 @@ DECLARATIONS = [
         first=text(CRAVING),
         second=text(CRAVING),
     ),
+    declare(
+        "food_for_now",
+        "Dishes that suit the weather and the time of day. Only if the user asks for "
+        "that, or tells you to choose. Not for a vague wish like 'something nice'.",
+    ),
     declare("empty_cart", "Remove everything from the cart, when the user asks for it."),
     declare("my_usual", "The meal this user orders most often, from past orders."),
     declare(
@@ -83,6 +88,18 @@ def find_both(session: Session, user: User, first: str, second: str) -> Craving:
     return Craving(message=message, restaurants=restaurants)
 
 
+def food_for_now(session: Session, user: User) -> Craving:
+    now = today.for_user(session, user)
+    best = []
+    for food in now.foods[:3]:
+        filters = catalogue.SearchFilters(text=food, limit=1)
+        for restaurant in catalogue.search(session, user, filters):
+            restaurant.dishes = restaurant.dishes[:1]
+            best.append(restaurant)
+    message = f"{today.in_words(user.city, now)}. Suggest one or two of these."
+    return Craving(message=message, restaurants=best)
+
+
 def empty_cart(session: Session, user: User) -> cart.CartOut:
     return cart.empty(session, user)
 
@@ -106,7 +123,7 @@ def open_form(session: Session, user: User, form: str) -> dict:
 
 TOOLS = {
     tool.__name__: tool
-    for tool in (find_both, empty_cart, my_usual, change_budget, open_form)
+    for tool in (find_both, food_for_now, empty_cart, my_usual, change_budget, open_form)
 }
 
 
@@ -175,5 +192,4 @@ def situation(session: Session, user: User) -> str:
                 else "too late to cancel"
             )
         )
-    facts.append(today.in_words(user.city, today.for_user(session, user)))
     return ". ".join(facts)

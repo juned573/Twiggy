@@ -48,8 +48,8 @@ When to ask and when to act:
   closest dish you found.
 - "Sweet" is the cuisine Desserts. "Spicy" is min_spice 4. "Light" is the cuisine
   Healthy or max_spice 1.
-- Only if they ask what suits the weather or the time, or say you choose, search a food
-  from the note. Suggest only dishes that a tool returned.
+- If they ask what suits the weather or the time, or say you choose, use food_for_now.
+- Suggest only dishes that a tool returned.
 - If they ask you to order or get food, or say how many people it is for, pick the one
   best rated match. Add only that dish, with the full quantity, like 2 for two people.
   Set then_preview, so the app shows the preview at once. If they limit the total or
@@ -107,7 +107,7 @@ class Turn:
     user_id: int
     prompt: str
     waiting: str | None  # the preview that a yes would approve
-    situation: str  # cart, latest order, time and weather
+    situation: str  # the cart and the latest order
     history: list = field(default_factory=list)  # the chat so far, for Gemini
     to_confirm: str | None = None  # the preview the next message can approve
 
@@ -252,7 +252,7 @@ def dish_ids(result: dict) -> list[str]:
 
 def what_the_page_needs(name: str, arguments: dict, result: dict) -> dict | None:
     """The event that keeps the page in step with a tool that just worked."""
-    if name in ("search_restaurants", "find_both") and result["restaurants"]:
+    if name in ("search_restaurants", "find_both", "food_for_now") and result["restaurants"]:
         return {"type": "dishes", "ids": dish_ids(result), "search": arguments}
     if name == "get_menu":
         return {"type": "menu", "restaurant_id": result["id"]}

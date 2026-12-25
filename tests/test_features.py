@@ -49,6 +49,12 @@ def test_suggestions_work_without_weather():
     assert today.ideas(23, None).foods
 
 
+def test_weather_words_name_no_food():
+    # With food names in it, Genie suggested dishes when it should have asked a question
+    idea = today.ideas(8, {"temperature_2m": 24.6, "weather_code": 61})
+    assert today.in_words("Pune", idea) == "It is a rainy morning in Pune, 25°C"
+
+
 def test_sign_up_and_log_in(client):
     username = f"test{secrets.token_hex(4)}"
     details = {

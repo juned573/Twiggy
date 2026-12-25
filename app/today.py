@@ -123,9 +123,6 @@ def in_words(city: str, today: Today) -> str:
     parts = [f"It is a {today.weather or ''} {today.part_of_day} in {city}".replace("  ", " ")]
     if today.temperature is not None:
         parts.append(f"{today.temperature}°C")
-    if today.foods:
-        foods = ", ".join(today.foods[:5])
-        parts.append(f"only if they ask what suits the weather or time: {foods}")
     return ", ".join(parts)
 
 
