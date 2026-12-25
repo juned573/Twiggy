@@ -3,7 +3,7 @@ from math import asin, ceil, cos, radians, sin, sqrt
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Dish, Restaurant, User
@@ -106,52 +106,81 @@ def describe_restaurant(user: User, restaurant: Restaurant) -> RestaurantOut:
     )
 
 
+_city_rows: dict[str, dict[str, tuple[Dish, Restaurant]]] = {}
+
+
+def city_rows(session: Session, city: str) -> dict[str, tuple[Dish, Restaurant]]:
+    """All dishes of a city, by dish id.
+
+    Menus only change with seed.py, so we keep them in memory and searching needs no
+    trip to the database. Restart the app after running seed.py.
+    """
+    if city not in _city_rows:
+        with Session(session.get_bind()) as reader:  # its objects outlive the request
+            rows = reader.execute(
+                select(Dish, Restaurant)
+                .join(Restaurant, Dish.restaurant_id == Restaurant.id)
+                .where(Restaurant.city == city)
+                .order_by(Restaurant.id, Dish.id)
+            )
+            _city_rows[city] = {dish.id: (dish, place) for dish, place in rows}
+            reader.expunge_all()
+    return _city_rows[city]
+
+
+def find_dish(
+    session: Session, user: User, dish_id: str
+) -> tuple[Dish, Restaurant] | None:
+    """Looks in the user's own city first, because that is in memory."""
+    dish_id = dish_id.strip().upper()
+    if known := city_rows(session, user.city).get(dish_id):
+        return known
+    dish = session.get(Dish, dish_id)
+    return (dish, session.get(Restaurant, dish.restaurant_id)) if dish else None
+
+
+def has_word(dish: Dish, restaurant: Restaurant, word: str) -> bool:
+    if word in ("food", "dish", "dishes", "meal"):
+        return True  # says nothing about which dish
+    if word == "jain":
+        return dish.jain_friendly
+    if word == "vegetarian":
+        return dish.veg_type == "veg"
+    part = word.removesuffix("s")  # "biryanis" should also find "biryani"
+    return part in dish.name.lower() or part in restaurant.name.lower()
+
+
+def matches(dish: Dish, restaurant: Restaurant, filters: SearchFilters) -> bool:
+    """The filters that are the same for every user."""
+    f = filters
+    return (
+        (not f.restaurant_id or restaurant.id == f.restaurant_id.strip().upper())
+        and (not f.cuisine or restaurant.cuisine == f.cuisine)
+        and (not f.veg_only or dish.veg_type == "veg")
+        and (f.min_rating is None or dish.rating >= f.min_rating)
+        and (f.min_spice is None or dish.spice_level >= f.min_spice)
+        and (f.max_spice is None or dish.spice_level <= f.max_spice)
+        and all(
+            has_word(dish, restaurant, word) for word in (f.text or "").lower().split()
+        )
+    )
+
+
 def search(
     session: Session, user: User, filters: SearchFilters, hidden: Counter | None = None
 ) -> list[RestaurantOut]:
     """Matching dishes this user can have. Counts why others are left out in hidden."""
-    query = (
-        select(Dish, Restaurant)
-        .join(Restaurant, Dish.restaurant_id == Restaurant.id)
-        .where(
-            Restaurant.city == user.city,
-            Restaurant.is_open.is_(True),
-            Dish.price <= (filters.max_price or user.budget),
-        )
-        .order_by(Dish.rating.desc(), Dish.price, Dish.id)
-    )
-    for word in (filters.text or "").lower().split():
-        if word in ("food", "dish", "dishes", "meal"):
-            continue  # says nothing about which dish
-        if word == "jain":
-            query = query.where(Dish.jain_friendly.is_(True))
-            continue
-        if word == "vegetarian":
-            query = query.where(Dish.veg_type == "veg")
-            continue
-        # "biryanis" should also find "biryani"
-        part = word.removesuffix("s")
-        query = query.where(
-            or_(
-                Dish.name.icontains(part, autoescape=True),
-                Restaurant.name.icontains(part, autoescape=True),
-            )
-        )
-    if filters.restaurant_id:
-        query = query.where(Restaurant.id == filters.restaurant_id.strip().upper())
-    if filters.cuisine:
-        query = query.where(Restaurant.cuisine == filters.cuisine)
-    if filters.veg_only:
-        query = query.where(Dish.veg_type == "veg")
-    if filters.min_rating is not None:
-        query = query.where(Dish.rating >= filters.min_rating)
-    if filters.min_spice is not None:
-        query = query.where(Dish.spice_level >= filters.min_spice)
-    if filters.max_spice is not None:
-        query = query.where(Dish.spice_level <= filters.max_spice)
+    rows = [
+        (dish, restaurant)
+        for dish, restaurant in city_rows(session, user.city).values()
+        if restaurant.is_open
+        and dish.price <= (filters.max_price or user.budget)
+        and matches(dish, restaurant, filters)
+    ]
+    rows.sort(key=lambda row: (-row[0].rating, row[0].price, row[0].id))
 
     found: dict[str, RestaurantOut] = {}
-    for dish, restaurant in session.execute(query):
+    for dish, restaurant in rows:
         item = describe_dish(user, dish, restaurant)
         if item.blocked_reason:
             if hidden is not None:
@@ -171,7 +200,11 @@ def search(
 
 
 def menu(session: Session, user: User, restaurant_id: str) -> RestaurantOut:
-    restaurant = session.get(Restaurant, restaurant_id.strip().upper())
+    restaurant_id = restaurant_id.strip().upper()
+    for restaurant in whole_city(session, user):
+        if restaurant.id == restaurant_id:
+            return restaurant
+    restaurant = session.get(Restaurant, restaurant_id)  # maybe in another city
     if restaurant is None:
         raise TwiggyError(f"There is no restaurant {restaurant_id}", 404)
     result = describe_restaurant(user, restaurant)
@@ -182,33 +215,10 @@ def menu(session: Session, user: User, restaurant_id: str) -> RestaurantOut:
     return result
 
 
-_city_rows: dict[str, list[tuple[Dish, Restaurant]]] = {}
-
-
-def city_rows(session: Session, city: str) -> list[tuple[Dish, Restaurant]]:
-    """All dishes of a city. Menus only change with seed.py, so we keep them in memory.
-
-    Restart the app after running seed.py.
-    """
-    if city not in _city_rows:
-        with Session(session.get_bind()) as reader:  # its objects outlive the request
-            _city_rows[city] = [
-                (dish, restaurant)
-                for dish, restaurant in reader.execute(
-                    select(Dish, Restaurant)
-                    .join(Restaurant, Dish.restaurant_id == Restaurant.id)
-                    .where(Restaurant.city == city)
-                    .order_by(Restaurant.id, Dish.id)
-                )
-            ]
-            reader.expunge_all()
-    return _city_rows[city]
-
-
 def whole_city(session: Session, user: User) -> list[RestaurantOut]:
     """Every restaurant and dish in the user's city, for the website."""
     found: dict[str, RestaurantOut] = {}
-    for dish, restaurant in city_rows(session, user.city):
+    for dish, restaurant in city_rows(session, user.city).values():
         if restaurant.id not in found:
             found[restaurant.id] = describe_restaurant(user, restaurant)
         found[restaurant.id].dishes.append(describe_dish(user, dish, restaurant))
@@ -243,14 +253,14 @@ def with_both(
             for dish in sorted(restaurant.dishes, key=lambda d: (-d.rating, d.price))
             if not dish.blocked_reason and dish.price <= user.budget
         ]
-        matches = [
+        wanted = [
             [dish for dish in allowed if is_like(dish, restaurant, craving)][:2]
             for craving in (first, second)
         ]
-        restaurant.dishes = matches[0] + [d for d in matches[1] if d not in matches[0]]
-        if all(matches):
+        restaurant.dishes = wanted[0] + [d for d in wanted[1] if d not in wanted[0]]
+        if all(wanted):
             both.append(restaurant)
-        for craving, dishes in zip((first, second), matches):
+        for craving, dishes in zip((first, second), wanted):
             old = best.get(craving)
             if dishes and (old is None or dishes[0].rating > old.dishes[0].rating):
                 best[craving] = restaurant

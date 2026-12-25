@@ -58,7 +58,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 def city_centre(session: Session, city: str) -> tuple[float, float]:
     # We don't look up exact addresses, so we use the middle of the city
-    places = {place.id: place for _, place in city_rows(session, city)}.values()
+    places = {place.id: place for _, place in city_rows(session, city).values()}.values()
     lat = sum(place.lat for place in places) / len(places)
     lng = sum(place.lng for place in places) / len(places)
     return lat, lng

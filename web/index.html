@@ -195,7 +195,7 @@
         <button type="button" data-ui="hi" aria-pressed="false" lang="hi">हिंदी</button>
         <button type="button" data-mode-btn></button>
       </div>
-      <button class="plain" id="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5Zm11.5-1a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button class="plain" id="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5Zm11.5-1a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12"/><path class="off" d="M3 3l18 18"/></svg></button>
       <button class="plain" id="gwho" data-go="prefs"></button>
       <button class="plain" id="gcart" data-go="cart"></button>
       <button class="cta" data-go="home">Home</button>
@@ -213,6 +213,12 @@
       <div id="asks"></div>
       <button id="gmenu" class="glow" type="button" hidden></button>
       <p id="hold" hidden></p>
+      <div id="heard" role="group" hidden>
+        <span></span>
+        <button type="button" class="cta" id="heardyes"></button>
+        <button type="button" class="plain" id="heardagain"></button>
+        <button type="button" class="plain" id="heardno"></button>
+      </div>
       <form id="type">
         <input placeholder="English, हिंदी or Hinglish" aria-label="Message to Genie">
         <button type="button" id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5"/></svg></button>

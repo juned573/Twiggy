@@ -21,6 +21,25 @@
 The website, the MCP tools and Genie all call the same functions. So a rule can't be strict in
 one place and missing in another.
 
+## Data model
+
+```
+ users --< api_tokens                 login and MCP tokens, stored as hashes
+   |  \--- chats                      one per user: history, and the preview waiting for a yes
+   |--< cart_items >-- dishes >-- restaurants
+   |--< confirmations                 user, cart fingerprint, expiry, used or not
+   |--< orders --< order_items        one confirmation can create only one order
+   \--< groups --< group_items        a shared cart, and what each friend added
+```
+
+- Every cart line, confirmation, order and token has a `user_id`. Each query asks for that user,
+  so an order of someone else looks the same as an order that doesn't exist.
+- `cart_items` uses user and dish together as its key, so a dish can't be in a cart twice.
+- `orders.confirmation_id` is unique, so the database itself refuses a double order.
+- `order_items` keeps the name and price from the moment of ordering. A later menu change
+  doesn't rewrite old bills.
+- Prices are whole rupees, so there are no rounding errors.
+
 ## Main decisions
 
 ### The AI suggests, the code decides
@@ -69,7 +88,24 @@ because they are long. This also made each answer about 2 seconds faster.
 ### A second model for slow moments
 
 The free plan sometimes keeps a request waiting for 15 seconds. If Gemini 3.5 Flash-Lite hasn't
-started after 3 seconds, we also ask 3.1 Flash-Lite and use whichever starts first.
+started after 1.5 seconds, we also ask 3.1 Flash-Lite and use whichever starts first. Each model has
+its own daily limit. When one reaches it, `gemini.py` leaves it out until Google allows it again.
+
+We first used Google's Python library. It waits and retries silently after "too many requests", so
+users waited with it. `gemini.py` calls the same API over plain HTTP and switches models at once.
+
+### Few trips to the database
+
+Each trip to a database in another city takes time, so we made fewer of them:
+
+- Menus change only when we load new data. Each city's menu stays in memory, so a search or a
+  "can this user have this dish?" check needs no trip.
+- The database driver waited three times per query. `db.py` sends the three parts together.
+  Loading what Genie needs for one message went from 25 trips to 11.
+
+The price: after `seed.py` runs, the app must restart. And we replaced a function inside the driver,
+so its version is fixed. A driver like `psycopg` doesn't need this, but Windows security blocked it
+on our development computer.
 
 ### Order status is calculated, not stored by a background job
 
@@ -104,6 +140,7 @@ confirmation id worthless. While the owner is ordering, a database lock keeps fr
 | `app/rules.py`, `cart.py`, `orders.py`, `catalogue.py` | The rules and the shop |
 | `app/mcp_server.py` | The MCP server |
 | `app/genie.py`, `genie_tools.py`, `chat.py` | The chat assistant |
+| `app/gemini.py` | Talks to Google's Gemini API |
 | `app/auth.py`, `security.py` | Accounts, profiles and tokens |
 | `app/group.py`, `today.py` | Group orders, time and weather ideas |
 | `web/` | The website: plain HTML, CSS and JavaScript, no build step |

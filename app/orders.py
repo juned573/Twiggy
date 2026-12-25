@@ -9,10 +9,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import cart
+from app.catalogue import find_dish
 from app.models import (
     CartItem,
     Confirmation,
-    Dish,
     Order,
     OrderItem,
     Restaurant,
@@ -143,7 +143,8 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
         raise TwiggyError("This confirmation ID was already used", 409)
     if confirmation.expires_at < now():
         raise TwiggyError("This confirmation ID expired. Preview again", 409)
-    if group := cart.open_group(session, user):
+    group = cart.open_group(session, user)
+    if group:
         session.refresh(group, with_for_update=True)  # no friend can add from here on
     basket = checked_cart(session, user)
     if fingerprint(user, basket) != confirmation.cart_hash:
@@ -189,7 +190,7 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
         item.quantity += line.quantity
     session.add_all(ordered.values())
     session.execute(delete(CartItem).where(CartItem.user_id == user.id))
-    if group := cart.open_group(session, user):
+    if group:
         group.order_id = order.id  # friends can now follow the order
     session.flush()
     result = PlaceResult(
@@ -299,8 +300,7 @@ def usual(session: Session, user: User) -> UsualOut | None:
     meal, times = counts.most_common(1)[0]
     problems = []
     for dish_id, _ in meal:
-        dish = session.get(Dish, dish_id)
-        restaurant = session.get(Restaurant, dish.restaurant_id)
+        dish, restaurant = find_dish(session, user, dish_id)
         # The profile or the restaurant may have changed since then
         if problem := cart.why_not(user, dish, restaurant):
             problems.append(f"{dish.name}: {problem}")

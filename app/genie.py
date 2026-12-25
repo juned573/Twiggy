@@ -3,7 +3,6 @@
 Gemini can't place orders. This code does that when the user says yes to a preview.
 """
 
-import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -12,8 +11,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import anyio.to_thread
-from google import genai
-from google.genai import errors
 from mcp.server.auth.middleware.auth_context import auth_context_var
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
@@ -21,16 +18,13 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
 from app import cart, genie_tools
 from app.db import SessionLocal
+from app.gemini import GeminiError, stream_answer
 from app.mcp_server import INSTRUCTIONS, mcp
 from app.models import Chat, User
 from app.rules import TwiggyError
 
 logger = logging.getLogger(__name__)
-client = genai.Client()
 
-MODEL = "gemini-3.5-flash-lite"
-BACKUP_MODEL = "gemini-3.1-flash-lite"  # it has its own free limits
-PATIENCE = 3  # seconds to wait before asking the backup too
 MAX_STEPS = 10  # stops an endless loop of tool calls
 MEMORY = timedelta(hours=20)  # after this, Genie starts a new chat
 MESSAGES_KEPT = 10  # how many of the user's messages Genie remembers
@@ -58,8 +52,8 @@ When to ask and when to act:
   from the note. Suggest only dishes that a tool returned.
 - If they ask you to order or get food, or say how many people it is for, pick the one
   best rated match. Add only that dish, with the full quantity, like 2 for two people.
-  Call preview_order in the same step. If they limit the total or the time, stay inside
-  that limit.
+  Set then_preview, so the app shows the preview at once. If they limit the total or
+  the time, stay inside that limit.
 - If they only ask to see or suggest food, or name just a taste, don't add anything.
 - If they say "add", add one dish and don't call preview_order. Ask what else they
   would like from that restaurant, or if you should order.
@@ -115,11 +109,12 @@ class Turn:
     user_id: int
     prompt: str
     waiting: str | None  # the preview that a yes would approve
+    situation: str  # cart, latest order, time and weather
     history: list = field(default_factory=list)  # the chat so far, for Gemini
     to_confirm: str | None = None  # the preview the next message can approve
 
 
-def start_turn(user_id: int) -> Turn:
+def start_turn(user_id: int, message: str, is_button: bool) -> Turn:
     with SessionLocal() as session:
         user = session.get(User, user_id)
         prompt = (
@@ -132,20 +127,19 @@ def start_turn(user_id: int) -> Turn:
             chat = Chat(user_id=user_id, updated_at=datetime.now(timezone.utc))
             session.add(chat)
         recent = chat.updated_at > datetime.now(timezone.utc) - MEMORY
+        # A button or a yes to a preview is handled by our code, so Gemini needs no facts
+        answers_preview = is_yes(message) or is_almost_yes(message)
+        no_ai = is_button or (chat.confirmation_id and answers_preview)
         turn = Turn(
             user_id=user_id,
             prompt=prompt,
             waiting=chat.confirmation_id,
             history=(chat.history or []) if recent else [],
+            situation="" if no_ai else genie_tools.situation(session, user),
         )
         chat.confirmation_id = None  # only the very next message can be the yes
         session.commit()
         return turn
-
-
-def situation(user_id: int) -> str:
-    with SessionLocal() as session:
-        return genie_tools.situation(session, session.get(User, user_id))
 
 
 def shorten(history: list) -> list:
@@ -314,77 +308,6 @@ async def place(turn: Turn) -> AsyncIterator[dict]:
         yield {"type": "confirm_again"}
 
 
-async def open_stream(request: dict):
-    """Starts an answer. If the first model is slow or busy, the backup joins in.
-
-    The free plan sometimes keeps a request waiting for 15 seconds. The first model
-    that starts to answer wins, and the other request is stopped.
-    """
-
-    def ask(model: str) -> asyncio.Task:
-        return asyncio.create_task(
-            client.aio.interactions.create(model=model, **request)
-        )
-
-    asked = [ask(MODEL)]
-    await asyncio.wait(asked, timeout=PATIENCE)
-    if not asked[0].done() or asked[0].exception():
-        asked.append(ask(BACKUP_MODEL))
-    try:
-        for answer in asyncio.as_completed(asked):
-            try:
-                return await answer
-            except errors.APIError as error:
-                problem = error
-                logger.warning("A model could not answer: %s", error.code)
-        raise problem
-    finally:
-        for task in asked:
-            if not task.done():
-                task.cancel()
-
-
-async def stream_answer(request: dict) -> AsyncIterator[dict]:
-    """Streams one answer from Gemini, then its finished steps for the history."""
-    for attempt in range(2):
-        steps, usage, spoke = {}, None, False
-        async for event in await open_stream(request):
-            if event.event_type == "step.start":
-                step = event.step.model_dump(mode="json", exclude_none=True)
-                steps[event.index] = step | {"json": "", "text": ""}
-            elif event.event_type == "step.delta":
-                step, delta = steps[event.index], event.delta
-                if delta.type == "text":
-                    spoke = True
-                    step["text"] += delta.text
-                    yield {"type": "piece", "text": delta.text}
-                elif delta.type == "arguments_delta":
-                    step["json"] += delta.arguments
-                elif delta.type == "thought_signature":
-                    # Gemini wants this back, to remember why it called a tool
-                    step["signature"] = delta.signature
-            elif event.event_type == "interaction.completed":
-                usage = event.interaction.usage
-        if usage:
-            break
-        if spoke or attempt:
-            raise RuntimeError("Gemini stopped in the middle of an answer")
-        logger.warning("Gemini stopped before it said anything, trying again")
-
-    for step in steps.values():
-        arguments, text = step.pop("json"), step.pop("text")
-        if step["type"] == "function_call" and arguments:
-            step["arguments"] = json.loads(arguments)
-        if step["type"] == "model_output":
-            step["content"] = [{"type": "text", "text": text}]
-        yield {"type": "step", "step": step}
-    yield {
-        "type": "usage",
-        "input": usage.total_input_tokens,
-        "output": usage.total_output_tokens + (usage.total_thought_tokens or 0),
-    }
-
-
 async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
     """Lets Gemini use the tools until it has an answer."""
     shared = [
@@ -397,12 +320,12 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
         for tool in await mcp.list_tools()
         if tool.name != "place_order"
     ]
+    for tool in shared:
+        if tool["name"] == "add_to_cart":
+            tool["parameters"] = genie_tools.with_preview(tool["parameters"])
     request = {
         "system_instruction": turn.prompt,
         "tools": shared + genie_tools.DECLARATIONS,
-        "stream": True,
-        "store": False,  # Google keeps no chats, and answers about 2 s faster
-        "timeout": 60,
     }
     said = {"type": "user_input", "content": [{"type": "text", "text": message}]}
     turn.history.append(said)
@@ -432,10 +355,17 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
             elif name == "place_order":  # not offered, but it might still try
                 worked, data = False, "Only the app can place orders."
             else:
+                then_preview = arguments.pop("then_preview", False)
                 yield {"type": "tool", "name": name, "arguments": arguments}
                 worked, data = await run_tool(turn.user_id, name, arguments)
                 if worked and (event := what_the_page_needs(name, arguments, data)):
                     yield event
+                if worked and then_preview:
+                    async for event in show_preview(turn):
+                        yield event
+                        if event["type"] == "problem":
+                            data = {"cart": data, "preview_failed": event["text"]}
+                    finished = turn.to_confirm is not None
             turn.history.append(
                 {
                     "type": "function_result",
@@ -449,7 +379,8 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
             # The page shows the preview, so there is nothing left for Gemini to say.
             # It gets these results together with the user's next message.
             return
-    yield {"type": "problem", "text": "That took too many steps. Please ask for less at once."}
+    message = "That took too many steps. Please ask for less at once."
+    yield {"type": "problem", "text": message}
 
 
 async def reply(
@@ -460,7 +391,9 @@ async def reply(
 ) -> AsyncIterator[dict]:
     """Answers one message, as a stream of events for the page."""
     try:
-        turn = await anyio.to_thread.run_sync(start_turn, user_id)
+        turn = await anyio.to_thread.run_sync(
+            start_turn, user_id, message, action is not None
+        )
         if action == "preview":
             events = show_preview(turn)
         elif turn.waiting and is_yes(message):
@@ -471,8 +404,7 @@ async def reply(
             yield {"type": "say_yes"}
             events = None
         else:
-            facts = await anyio.to_thread.run_sync(situation, user_id)
-            note = f"{facts}. Reply in {language}."
+            note = f"{turn.situation}. Reply in {language}."
             if language == "Hindi":  # the page puts in the right Hindi names
                 note += " Use Hindi letters (हिंदी). Only keep dish names as they are."
             if is_yes(message):
@@ -482,10 +414,9 @@ async def reply(
             async for event in events:
                 yield event
         await anyio.to_thread.run_sync(end_turn, turn)
-    except errors.APIError as error:
-        logger.exception("Gemini refused the request")
-        busy = error.code == 429
-        yield {"type": "error", "busy": busy}
+    except GeminiError as error:
+        logger.exception("Gemini did not answer")
+        yield {"type": "error", "busy": error.busy}
     except Exception:
         logger.exception("Genie could not answer")
         yield {"type": "error", "busy": False}

@@ -108,7 +108,7 @@ def for_user(session: Session, user: User) -> Today:
     )
     allowed = [
         dish.name
-        for dish, restaurant in city_rows(session, user.city)
+        for dish, restaurant in city_rows(session, user.city).values()
         if restaurant.is_open
         and dish.price <= user.budget
         and not blocked_reason(user, dish)
@@ -124,7 +124,8 @@ def in_words(city: str, today: Today) -> str:
     if today.temperature is not None:
         parts.append(f"{today.temperature}°C")
     if today.foods:
-        parts.append(f"food that suits it: {', '.join(today.foods[:5])}")
+        foods = ", ".join(today.foods[:5])
+        parts.append(f"only if they ask what suits the weather or time: {foods}")
     return ", ".join(parts)
 
 

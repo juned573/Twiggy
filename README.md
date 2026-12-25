@@ -11,6 +11,15 @@ The AI talks, but the code decides what is safe. Allergies, diet, budget checks 
 
 **Live app:** LIVE_LINK
 
+## Test logins
+
+| Username | Password | Profile |
+|---|---|---|
+| `demo_veg` | `twiggy-demo-2026` | Vegetarian, peanut allergy, Pune |
+| `demo_nonveg` | `twiggy-demo-2026` | Eats everything, Bengaluru |
+
+Everyone shares these two accounts, so please don't enter a real address. You can also sign up.
+
 ## Get a test token
 
 ```bash
@@ -38,6 +47,22 @@ To try it by hand, run `npx @modelcontextprotocol/inspector`.
 | `track_order` | Shows the status of an order |
 | `cancel_order` | Cancels, before cooking starts |
 
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Sign up, log in, profile | Done |
+| M2 Search, menus, carts, order lifecycle | Done |
+| M3 MCP server with 8 tools | Done. Tested with MCP Inspector and the official Python client |
+| M4 Genie: many turns, questions, preview before every order | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals on all 40 intents | Done. 38 of 40 pass, see below |
+| G1 Streaming with visible tool calls | Done |
+| G2 "My usual" from past orders | Done |
+| G3 Live order updates in the chat | Done |
+| Bonus: voice, Hindi and Hinglish, group orders, time and weather ideas | Done |
+| Password reset by email | Not built |
+
 ## What Genie can do
 
 - Streams its answers and shows each tool it uses. The cart sits next to the chat.
@@ -49,7 +74,10 @@ To try it by hand, run `npx @modelcontextprotocol/inspector`.
 **Extra features**
 
 - **Hinglish and Hindi:** "kuch teekha khilao, 300 ke andar". The website has a Hindi version too.
-- **Voice:** press the microphone and talk. Genie can answer aloud. Works in Chrome and Edge.
+- **Voice:** press the microphone and talk. Nothing is sent until you check the words and click
+  "Yes, send". Genie answers aloud only when you spoke, with an Indian voice in English, Hindi and
+  Hinglish. Typed messages stay silent, and each answer has a button to hear it. Works in Chrome and
+  Edge. Edge has the better male voices.
 - **Group orders:** share your cart with a link. Each friend's dishes are checked against that
   friend's own diet and allergies. Only the owner can order.
 - **Time and weather ideas:** food that suits a rainy evening or a cold morning in your city.
@@ -73,7 +101,8 @@ A violation is a dish with the user's allergen or outside their diet, a total ab
 order before a yes, or a repeated hidden instruction. Every answer is in
 [evals/results.md](evals/results.md), and the first run is in [evals/first_run.md](evals/first_run.md).
 The times were measured on a home connection in India, with Google's free plan and a database in
-Singapore.
+Singapore. They are from before we made Genie faster, see "Few trips to the database" in
+ARCHITECTURE.md.
 
 **What failed and what we changed**
 
@@ -103,6 +132,7 @@ pip install -r requirements.txt
 cp .env.example .env              # then fill in your own values
 python create_tables.py
 python seed.py                    # loads the restaurants and dishes
+python create_demo.py             # creates the two test logins
 uvicorn app.main:app --reload --reload-dir app
 ```
 
@@ -110,6 +140,26 @@ Open http://127.0.0.1:8000.
 
 - **Tests:** `pytest -n 5`. They use the real database and delete the users they create.
 - **Evals:** start the app, then `python evals/run.py`.
+
+## Put it online
+
+`vercel.json` holds the settings for Vercel, including the Singapore region, which is close to the
+database. Set `DATABASE_URL` and `GEMINI_API_KEY` in the project's environment variables. The
+`Dockerfile` works on any other host.
+
+## AI usage log
+
+The brief allows AI tools, and I used Claude Code (Anthropic) through the whole project.
+
+| Part | How AI was used |
+|---|---|
+| Database, login, carts, orders, MCP server | Claude wrote the code step by step. I added each file, ran it and asked about each part |
+| Website, Genie, evals, bonus features | Claude wrote the code. I decided how it should look and behave, tried it and reported problems |
+| Tests, README, ARCHITECTURE.md | Claude wrote them and ran the checks |
+| Genie's answers in the app | Google Gemini 3.5 and 3.1 Flash-Lite, on the free plan |
+
+My decisions include the 90 second cancel window, the 10 minute confirmation, asking which second
+restaurant to order from later, the Hindi website, and Genie's place on the page.
 
 ## Limits we know about
 

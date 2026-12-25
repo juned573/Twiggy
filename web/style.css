@@ -2928,11 +2928,35 @@ body:has(#genie:not([hidden])) #dmini {
 }
 
 /* voice */
+#heard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 12px;
+}
+
+#heard span {
+  flex: 1 1 100%;
+  font-weight: 650;
+}
+
+/* one question at a time */
+#talk:has(#heard:not([hidden])) #asks {
+  display: none;
+}
+
 #mic,
 #speaker {
   display: grid;
   place-items: center;
   flex: none;
+}
+
+/* phones hide the other buttons up here, but muting must stay possible */
+#genie header #speaker {
+  display: grid;
+  padding: 8px 12px;
 }
 
 #mic {
@@ -2960,6 +2984,38 @@ body:has(#genie:not([hidden])) #dmini {
 
 #speaker[aria-pressed="true"] {
   background: var(--deep);
+  color: #fff;
+}
+
+/* the line through the speaker shows only when the voice is muted */
+.hear .off,
+#speaker[aria-pressed="true"] .off {
+  display: none;
+}
+
+/* listen to one message */
+.hear {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 4px 0 -4px -8px;
+  border-radius: 50%;
+  color: var(--tt);
+}
+
+.hear svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hear:hover,
+.hear.on {
+  background: var(--teal);
   color: #fff;
 }
 

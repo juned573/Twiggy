@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.catalogue import travel_minutes
+from app.catalogue import find_dish, travel_minutes
 from app.models import CartItem, Dish, Group, GroupItem, Restaurant, User
 from app.rules import TwiggyError, blocked_reason
 
@@ -81,32 +81,38 @@ def close_group(session: Session, owner: User) -> None:
 # ---- the cart itself
 
 
+def own_items(session: Session, user: User) -> list[CartItem]:
+    return list(session.scalars(select(CartItem).where(CartItem.user_id == user.id)))
+
+
 def view(session: Session, user: User) -> CartOut:
-    rows = session.execute(
-        select(CartItem, Dish, Restaurant)
-        .select_from(CartItem)
-        .join(Dish, CartItem.dish_id == Dish.id)
-        .join(Restaurant, Dish.restaurant_id == Restaurant.id)
-        .where(CartItem.user_id == user.id)
-        .order_by(Dish.id)
-    ).all()
-    from_friends = friend_rows(session, user)
-    if not rows and not from_friends:
+    return describe(session, user, own_items(session, user), open_group(session, user))
+
+
+def describe(
+    session: Session, user: User, items: list[CartItem], group: Group | None
+) -> CartOut:
+    from_friends = friend_rows(session, user) if group else []
+    if not items and not from_friends:
         return CartOut(budget=user.budget)
 
-    lines = [
-        CartLine(
-            dish_id=dish.id,
-            name=dish.name,
-            price=dish.price,
-            quantity=item.quantity,
-            line_total=dish.price * item.quantity,
-            # Checked again here, because the profile may have changed
-            problem=why_not(user, dish, restaurant),
+    lines, dishes = [], []
+    for item in sorted(items, key=lambda item: item.dish_id):
+        dish, restaurant = find_dish(session, user, item.dish_id)
+        dishes.append(dish)
+        lines.append(
+            CartLine(
+                dish_id=dish.id,
+                name=dish.name,
+                price=dish.price,
+                quantity=item.quantity,
+                line_total=dish.price * item.quantity,
+                # Checked again here, because the profile may have changed
+                problem=why_not(user, dish, restaurant),
+            )
         )
-        for item, dish, restaurant in rows
-    ]
     for item, dish, restaurant, friend in from_friends:
+        dishes.append(dish)
         lines.append(
             CartLine(
                 dish_id=dish.id,
@@ -119,10 +125,8 @@ def view(session: Session, user: User) -> CartOut:
                 added_by_id=friend.id,
             )
         )
-    dishes = [row[1] for row in (*rows, *from_friends)]
+    # A cart only ever has one restaurant, so the last one is the right one
     total = sum(line.line_total for line in lines)
-    restaurant = (*rows, *from_friends)[0][2]  # a cart only ever has one restaurant
-    group = open_group(session, user)
     slowest = max(dish.prep_minutes for dish in dishes)
     return CartOut(
         restaurant_id=restaurant.id,
@@ -137,34 +141,31 @@ def view(session: Session, user: User) -> CartOut:
 
 
 def set_quantity(session: Session, user: User, change: CartChange) -> CartOut:
-    dish = session.get(Dish, change.dish_id.strip().upper())
-    if dish is None:
+    found = find_dish(session, user, change.dish_id)
+    if found is None:
         raise TwiggyError(f"There is no dish {change.dish_id}", 404)
-    existing = session.get(CartItem, (user.id, dish.id))
+    dish, restaurant = found
+    items = own_items(session, user)
+    existing = next((item for item in items if item.dish_id == dish.id), None)
+    group = open_group(session, user)
 
     if change.quantity == 0:
         if existing:
             session.delete(existing)
+            items.remove(existing)
     else:
-        problem = why_not(user, dish, session.get(Restaurant, dish.restaurant_id))
-        if problem:
+        if problem := why_not(user, dish, restaurant):
             raise TwiggyError(f"Can't add {dish.name}: {problem}", 409)
 
-        other = session.scalar(
-            select(Restaurant.name)
-            .join(Dish, Dish.restaurant_id == Restaurant.id)
-            .join(CartItem, CartItem.dish_id == Dish.id)
-            .where(CartItem.user_id == user.id, Restaurant.id != dish.restaurant_id)
-            .limit(1)
-        )
-        if other:
-            raise TwiggyError(
-                f"Your cart has items from {other}. Remove them first, because "
-                "an order can only come from one restaurant",
-                409,
-            )
-        group = open_group(session, user)
-        if group and group.restaurant_id != dish.restaurant_id:
+        for item in items:
+            _, other = find_dish(session, user, item.dish_id)
+            if other.id != restaurant.id:
+                raise TwiggyError(
+                    f"Your cart has items from {other.name}. Remove them first, because "
+                    "an order can only come from one restaurant",
+                    409,
+                )
+        if group and group.restaurant_id != restaurant.id:
             if friend_rows(session, user):
                 raise TwiggyError(
                     "You are sharing this cart with friends, so it stays with one "
@@ -172,15 +173,16 @@ def set_quantity(session: Session, user: User, change: CartChange) -> CartOut:
                     409,
                 )
             close_group(session, user)  # nobody has added anything yet
+            group = None
         if existing:
             existing.quantity = change.quantity
         else:
-            session.add(
-                CartItem(user_id=user.id, dish_id=dish.id, quantity=change.quantity)
-            )
+            new = CartItem(user_id=user.id, dish_id=dish.id, quantity=change.quantity)
+            session.add(new)
+            items.append(new)
 
     session.commit()
-    return view(session, user)
+    return describe(session, user, items, group)
 
 
 def clear(session: Session, user: User) -> None:
@@ -191,4 +193,4 @@ def clear(session: Session, user: User) -> None:
 def empty(session: Session, user: User) -> CartOut:
     clear(session, user)
     session.commit()
-    return view(session, user)
+    return CartOut(budget=user.budget)

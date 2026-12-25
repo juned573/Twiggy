@@ -9,7 +9,7 @@ import * as cart from "./cart.js";
 import * as orders from "./orders.js";
 import { openAddress, openChoices } from "./account.js";
 import { openMenu } from "./menu.js";
-import { speak, startVoice } from "./voice.js";
+import { addListenButton, endAnswer, hush, speak, startVoice } from "./voice.js";
 import * as list from "./sidelist.js";
 
 let busy = false;
@@ -29,8 +29,21 @@ function say(text, kind = "") {
   message.textContent = text;
   $("#log").append(message);
   $("#log").scrollTop = $("#log").scrollHeight;
-  if (!kind) speak(text);
+  if (!kind && text) finish(message);
   return message;
+}
+
+// The message is complete: read it aloud if the user spoke, and let them hear it again
+function finish(message) {
+  const text = message.textContent;
+  speak(text);
+  addListenButton(message, text);
+}
+
+function finishBubble() {
+  if (bubble) finish(bubble);
+  bubble = null;
+  spoken = "";
 }
 
 function sayThinking() {
@@ -145,8 +158,7 @@ let spoken = ""; // the text in that bubble, as Gemini wrote it
 
 const handlers = {
   tool(event) {
-    bubble = null;
-    spoken = "";
+    finishBubble();
     say(describeStep(event), "step");
   },
 
@@ -259,8 +271,7 @@ let waitingBefore = null;
 
 async function send(message, action) {
   busy = true;
-  bubble = null;
-  spoken = "";
+  hush(); // a new message, so stop reading the last answer
   waitingBefore = waiting;
   waiting = null; // only the very next message can be the yes
   offer();
@@ -280,7 +291,8 @@ async function send(message, action) {
     handlers.error({});
   }
   dots.remove();
-  if (bubble) speak(bubble.textContent);
+  finishBubble();
+  endAnswer();
   busy = false;
   showButtonsAfter(seen);
 }
@@ -602,7 +614,7 @@ export function tick() {
 }
 
 export function startGenie() {
-  startVoice(ask);
+  startVoice();
   list.startSideList();
   $("#type").onsubmit = (event) => {
     event.preventDefault();

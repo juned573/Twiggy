@@ -51,6 +51,17 @@ DECLARATIONS = [
 ]
 
 
+def with_preview(parameters: dict) -> dict:
+    """Lets Genie add a dish and show the preview in one step, which saves an AI call."""
+    then_preview = {
+        "type": "boolean",
+        "description": "True if the user asked to order this. Then the app also shows "
+        "the preview and asks for a yes. False if they only said add",
+    }
+    properties = parameters["properties"] | {"then_preview": then_preview}
+    return parameters | {"properties": properties}
+
+
 class Craving(BaseModel):
     """The dishes Genie found, and what to tell the user about them."""
 
