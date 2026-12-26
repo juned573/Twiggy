@@ -177,6 +177,7 @@ export const PAGE = {
   "Food choices and budget": "खाने की पसंद और बजट",
   "Delivery address": "डिलीवरी का पता",
   "Orders and bills": "ऑर्डर और बिल",
+  "Connect to Claude": "Claude से जोड़ें",
   "Log out": "लॉग आउट",
   Search: "खोजें",
   "Dish or restaurant": "डिश या रेस्टोरेंट",

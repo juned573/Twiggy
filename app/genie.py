@@ -19,7 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from app import cart, genie_tools
 from app.db import SessionLocal
 from app.gemini import GeminiError, stream_answer
-from app.mcp_server import INSTRUCTIONS, mcp
+from app.mcp_server import INSTRUCTIONS, NOT_FOR_GENIE, mcp
 from app.models import Chat, User
 from app.rules import TwiggyError
 
@@ -313,7 +313,7 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
             "parameters": tool.input_schema,
         }
         for tool in await mcp.list_tools()
-        if tool.name != "place_order"
+        if tool.name not in NOT_FOR_GENIE
     ]
     for tool in shared:
         if tool["name"] == "add_to_cart":

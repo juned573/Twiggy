@@ -11,7 +11,7 @@ import { quantityButtons, vegMark } from "./home.js";
 export function showInfo(html) {
   $("#info").innerHTML =
     html + `<button class="cta" data-close style="margin-top:20px">${U("Close", "बंद करें")}</button>`;
-  $("#info").showModal();
+  if (!$("#info").open) $("#info").showModal();
 }
 
 export async function showCredits() {

@@ -3050,3 +3050,31 @@ body:has(#genie:not([hidden])) #dmini {
   opacity: 0.3;
   pointer-events: none;
 }
+
+#mcpbox {
+  display: grid;
+  gap: 14px;
+}
+
+.copyrow {
+  display: flex;
+  gap: 8px;
+}
+
+.copyrow input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 14px;
+}
+
+.copyrow button {
+  flex: none;
+}
+
+#mcpbox ol {
+  display: grid;
+  gap: 6px;
+  padding-left: 22px;
+  list-style: decimal;
+}

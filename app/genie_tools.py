@@ -1,4 +1,4 @@
-"""Extra tools that only Genie has. The 8 shared tools are in mcp_server.py."""
+"""Extra tools that only Genie has. The shared ones are in mcp_server.py."""
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session

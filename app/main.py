@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.auth import router as auth_router
+from app.connect import router as connect_router
 from app.chat import router as chat_router
 from app.group import router as group_router
 from app.mcp_server import mcp, mcp_app
@@ -19,6 +20,7 @@ WEB = Path(__file__).parent.parent / "web"
 app = FastAPI(title="Twiggy", lifespan=lambda app: mcp.session_manager.run())
 app.add_middleware(GZipMiddleware, minimum_size=2000)
 app.include_router(auth_router)
+app.include_router(connect_router)
 app.include_router(shop_router)
 app.include_router(chat_router)
 app.include_router(group_router)

@@ -3,6 +3,7 @@
 import { $, $$, on, state, toast, wait } from "./core.js";
 import * as account from "./account.js";
 import * as cart from "./cart.js";
+import * as connect from "./connect.js";
 import * as genie from "./genie.js";
 import * as group from "./group.js";
 import * as home from "./home.js";
@@ -33,6 +34,7 @@ function go(place) {
   if (place === "address") return account.openAddress();
   if (place === "profile") return account.showProfile();
   if (place === "credits") return menu.showCredits();
+  if (place === "connect") return connect.openConnect();
   if (place === "out") return account.logOut();
 
   $$("dialog[open]").forEach((box) => box.close());
@@ -143,6 +145,11 @@ const buttons = {
   unshare: group.stopSharing,
   groupAdd: (id, button) => group.changeGroup(id, Number(button.dataset.n)),
   leaveGroup: group.leaveGroup,
+
+  // Claude and other AI apps
+  copy: connect.copy,
+  newToken: connect.newToken,
+  disconnect: connect.disconnect,
 
   // Genie
   prompt: (text) => {
@@ -291,6 +298,7 @@ account.startAccount();
 home.startHome();
 menu.startMenus();
 genie.startGenie();
+connect.startConnect();
 group.startGroups();
 group.rememberLink();
 account.showAuthForm(false);

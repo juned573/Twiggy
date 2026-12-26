@@ -1,6 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import ARRAY, JSON, CheckConstraint, DateTime, ForeignKey, String, func, true
+from sqlalchemy import (
+    ARRAY,
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    false,
+    func,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -37,6 +47,8 @@ class ApiToken(Base):
     token_hash: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Made on the "Connect to Claude" page. Opens /mcp, but not the website
+    mcp_only: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Restaurant(Base):

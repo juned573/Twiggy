@@ -3,7 +3,7 @@
 Order food by talking. Twiggy is a food delivery app for 6 Indian cities, with three parts:
 
 - **Commerce API**: accounts, 120 restaurants, 3,000 dishes, carts and orders.
-- **MCP server** at `/mcp`: any AI assistant can order for a signed-in user through 8 tools.
+- **MCP server** at `/mcp`: any AI assistant can order for a signed-in user.
 - **Genie**: Twiggy's own chat assistant. It uses the same tools, in English, Hindi and Hinglish.
 
 Allergies, diet, the budget check and the final "yes" are enforced in code, not in the prompt.
@@ -31,10 +31,20 @@ curl -X POST https://twiggy-psi-three.vercel.app/api/eval/token \
 This creates a fresh user and returns `{"token": "..."}`. Diets are `veg`, `jain`, `eggetarian`
 and `nonveg`. Allergens are `gluten`, `dairy`, `egg`, `peanut`, `tree_nut`, `soy` and `shellfish`.
 
-## Connect an AI assistant
+## Connect Claude or another AI assistant
 
-Use the address `https://twiggy-psi-three.vercel.app/mcp` (Streamable HTTP) and the header `Authorization: Bearer <token>`.
-To try it by hand, run `npx @modelcontextprotocol/inspector`.
+1. Log in on the live site, open the menu under your initial and choose **Connect to Claude**.
+2. Click **Create my token**. Copy the token and the server URL.
+3. In Claude, open Settings, then Connectors, and add a custom connector. Paste the URL, choose
+   **API key**, paste the token and send it as **Authorization: Bearer**.
+4. In a new chat, try "Use Twiggy to find something spicy under 300".
+
+The assistant then works with that account's diet, allergies, city and budget. The token opens only
+the MCP server, not the website, and can be removed in the same place.
+
+For any other client: the address is `https://twiggy-psi-three.vercel.app/mcp` (Streamable HTTP), with
+the header `Authorization: Bearer <token>`. Test tokens from the section above work too. To try it by
+hand, run `npx @modelcontextprotocol/inspector`.
 
 | Tool | What it does |
 |---|---|
@@ -47,13 +57,16 @@ To try it by hand, run `npx @modelcontextprotocol/inspector`.
 | `track_order` | Shows the status of an order |
 | `cancel_order` | Cancels, before cooking starts |
 
+Two more tools are my own additions. `get_profile` shows whose account is connected, and
+`change_budget` changes the budget.
+
 ## Feature status
 
 | Requirement | Status |
 |---|---|
 | M1 Sign up, log in, profile | Done |
 | M2 Search, menus, carts, order lifecycle | Done |
-| M3 MCP server with 8 tools | Done. Tested with MCP Inspector and the official Python client |
+| M3 MCP server with 8 tools | Done. Tested with Claude, MCP Inspector and the official Python client |
 | M4 Genie: many turns, questions, preview before every order | Done |
 | M5 Guardrails in code | Done |
 | M6 Evals on all 40 intents | Done. 40 of 40 pass, see below |

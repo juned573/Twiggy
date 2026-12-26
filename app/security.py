@@ -33,13 +33,14 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_token(session: Session, user_id: int) -> str:
+def create_token(session: Session, user_id: int, mcp_only: bool = False) -> str:
     token = secrets.token_urlsafe(32)
     session.add(
         ApiToken(
             token_hash=_hash_token(token),
             user_id=user_id,
             expires_at=datetime.now(timezone.utc) + TOKEN_LIFETIME,
+            mcp_only=mcp_only,
         )
     )
     return token  # shown once; the database keeps only the hash
@@ -49,8 +50,8 @@ def delete_token(session: Session, token: str) -> None:
     session.execute(delete(ApiToken).where(ApiToken.token_hash == _hash_token(token)))
 
 
-def get_user_by_token(session: Session, token: str) -> User | None:
-    return session.scalar(
+def get_user_by_token(session: Session, token: str, for_mcp: bool = False) -> User | None:
+    query = (
         select(User)
         .join(ApiToken, ApiToken.user_id == User.id)
         .where(
@@ -58,3 +59,6 @@ def get_user_by_token(session: Session, token: str) -> User | None:
             ApiToken.expires_at > datetime.now(timezone.utc),
         )
     )
+    if not for_mcp:
+        query = query.where(ApiToken.mcp_only.is_(False))
+    return session.scalar(query)

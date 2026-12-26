@@ -6,7 +6,7 @@
    v                                  v
  +-------------------- FastAPI app (one process) --------------------+
  |  shop.py, auth.py, chat.py,        mcp_server.py                  |
- |  group.py, today.py                8 tools                        |
+ |  group.py, today.py                8 tools + 2                    |
  |        |        \                    |                            |
  |        |         genie.py -----------+   Gemini suggests tool     |
  |        |         (the chat)              calls, genie.py runs them|
@@ -64,7 +64,7 @@ dish, a quantity or the address and you need a new preview.
 
 ### Genie doesn't have `place_order`
 
-Gemini sees 7 of the 8 tools. While a preview is waiting, `genie.py` reads the user's message itself,
+Gemini gets the shared tools, but not `place_order`. While a preview is waiting, `genie.py` reads the user's message itself,
 and only a clear yes ("yes", "haan", "हाँ") places the order. "Yes but make it two" doesn't count. It
 goes to Gemini like any other message.
 
@@ -133,6 +133,8 @@ lock stops friends from adding while the owner is ordering.
 ## Security
 
 - Passwords are hashed with scrypt and a random salt. Tokens are stored only as SHA-256 hashes.
+- A token made with "Connect to Claude" opens only `/mcp`. If it leaks, nobody can use it to open the
+  website or change the address, and the user can remove it.
 - Keys are in environment variables, never in the repository.
 - Text from users and friends is escaped before the page shows it.
 
@@ -153,6 +155,7 @@ lock stops friends from adding while the owner is ordering.
 | `app/genie.py`, `genie_tools.py`, `chat.py` | The chat assistant |
 | `app/gemini.py` | Talks to Google's Gemini API |
 | `app/auth.py`, `security.py` | Accounts, profiles and tokens |
+| `app/connect.py` | Tokens for Claude and other AI apps |
 | `app/group.py`, `today.py` | Group orders, time and weather ideas |
 | `web/` | The website: plain HTML, CSS and JavaScript, no build step |
 | `evals/run.py` | Runs the sample requests and scores them |

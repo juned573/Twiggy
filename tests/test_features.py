@@ -128,3 +128,31 @@ def test_group_order(client, customer):
     assert order["total"] == 456
     assert [item["quantity"] for item in order["items"]] == [2]
     assert add(friend, RICE).status_code == 409  # closed after ordering
+
+
+def test_a_token_for_claude_opens_only_mcp(client, customer):
+    owner = customer(allergens=["dairy"])
+    made = client.post("/api/connect", headers=owner.headers)
+    login, owner.headers = owner.headers, {
+        **owner.headers, "Authorization": f"Bearer {made.json()['token']}"
+    }
+    with pytest.raises(Refused):  # the owner's allergies count here too
+        owner.use("add_to_cart", dish_id=PANEER)
+    assert owner.use("add_to_cart", dish_id=RICE)["total"] == 228
+    assert client.get("/api/profile", headers=owner.headers).status_code == 401
+    assert client.post("/api/connect", headers=owner.headers).status_code == 401
+
+    assert client.get("/api/connect", headers=login).json() == {"active": 1}
+    client.delete("/api/connect", headers=login)
+    assert client.post("/mcp", json={}, headers=owner.headers).status_code == 401
+    assert client.get("/api/profile", headers=login).status_code == 200
+
+
+def test_claude_can_see_the_account_and_change_the_budget(customer):
+    owner = customer(allergens=["dairy"], budget=200)
+    assert owner.use("get_profile")["allergens"] == ["dairy"]
+    assert owner.use("add_to_cart", dish_id=RICE)["over_budget"]
+    assert owner.use("change_budget", rupees=2000)["budget"] == 2000
+    assert not owner.use("view_cart")["over_budget"]
+    with pytest.raises(Refused):
+        owner.use("change_budget", rupees=0)
