@@ -3072,9 +3072,21 @@ body:has(#genie:not([hidden])) #dmini {
   flex: none;
 }
 
-#mcpbox ol {
+#mcpbox ol,
+#mcpbox ul {
   display: grid;
   gap: 6px;
   padding-left: 22px;
   list-style: decimal;
+}
+
+#mcpbox ul {
+  list-style: disc;
+}
+
+#mcpbox .link {
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  min-height: 40px;
 }

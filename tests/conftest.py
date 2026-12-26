@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from app.db import SessionLocal
 from app.main import app
 from app.models import (
-    ApiToken, CartItem, Chat, Confirmation, Group, GroupItem, Order, OrderItem, User,
+    ApiToken, AppRequest, CartItem, Chat, Confirmation, Group, GroupItem, Order, OrderItem, User,
 )
 from app.security import get_user_by_token
 
@@ -64,7 +64,7 @@ def delete_user(token: str) -> None:
             )
         )
         session.execute(delete(Group).where(Group.owner_id == user_id))
-        for table in (Order, Confirmation, CartItem, ApiToken, Chat):
+        for table in (Order, Confirmation, CartItem, ApiToken, AppRequest, Chat):
             session.execute(delete(table).where(table.user_id == user_id))
         session.execute(delete(User).where(User.id == user_id))
         session.commit()

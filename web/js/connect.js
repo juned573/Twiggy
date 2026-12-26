@@ -1,6 +1,6 @@
-// "Connect to Claude": the MCP address and a token for the user's own account.
+// Connecting AI apps: a token to copy, or the "Allow" question from an app like ChatGPT.
 
-import { $, safe, toast } from "./core.js";
+import { $, safe, state, toast } from "./core.js";
 import { api } from "./api.js";
 import { showInfo } from "./menu.js";
 import { U } from "./words.js";
@@ -25,8 +25,8 @@ function draw(active) {
     <div id="mcpbox">
       <h2>${U("Connect to Claude", "Claude से जोड़ें")}</h2>
       <p>${U(
-        "Order from Twiggy inside Claude, or any MCP app that accepts a bearer token. It uses your own profile, so your diet, allergies, city and budget apply there too.",
-        "Claude या bearer token लेने वाले किसी भी MCP ऐप से Twiggy पर ऑर्डर कीजिए। वहाँ भी आपकी पसंद, एलर्जी, शहर और बजट लागू रहेंगे।",
+        "Order from Twiggy inside Claude, ChatGPT or any other app that supports MCP. It uses your own profile, so your diet, allergies, city and budget apply there too.",
+        "Claude, ChatGPT या MCP वाले किसी भी ऐप से Twiggy पर ऑर्डर कीजिए। वहाँ भी आपकी पसंद, एलर्जी, शहर और बजट लागू रहेंगे।",
       )}</p>
       ${copyRow("mcpurl", U("Server URL", "सर्वर का पता (Server URL)"), `${location.origin}/mcp`)}
       ${token ? copyRow("mcptoken", U("Your token", "आपका टोकन"), token) : ""}
@@ -45,6 +45,11 @@ function draw(active) {
         <li>${U("Choose API key, paste the token and send it as Authorization: Bearer.", "API key चुनें, टोकन पेस्ट करें और Authorization: Bearer चुनें।")}</li>
         <li>${U('In a new chat, try "Use Twiggy to find something spicy under 300".', 'नई चैट में लिखें: "Use Twiggy to find something spicy under 300"')}</li>
       </ol>
+      <h3>${U("In ChatGPT and other apps", "ChatGPT और दूसरे ऐप में")}</h3>
+      <p>${U(
+        "You don't need a token. Add the server URL, choose OAuth, and Twiggy will ask you to allow it.",
+        "टोकन की ज़रूरत नहीं है। सर्वर का पता डालें, OAuth चुनें, फिर Twiggy आपसे अनुमति माँगेगा।",
+      )}</p>
       ${
         active
           ? `<div class="row"><span>${U(`Active tokens: ${active}`, `चालू टोकन: ${active}`)}</span>
@@ -85,6 +90,60 @@ export async function copy(id, button) {
     button.textContent = U("Copied", "कॉपी हो गया");
   } catch {
     toast(U("Press Ctrl+C to copy it", "कॉपी करने के लिए Ctrl+C दबाएँ"));
+  }
+}
+
+// ---- an AI app asks for permission. It sends the user here with ?allow=... in the address.
+
+export function rememberRequest() {
+  const found = new URLSearchParams(location.search).get("allow");
+  if (!found) return;
+  sessionStorage.twiggyAllow = found; // the user may have to log in first
+  history.replaceState(null, "", "/");
+}
+
+export const hasRequest = () => Boolean(sessionStorage.twiggyAllow);
+
+export async function openRequest() {
+  let asking;
+  try {
+    asking = await api("GET", `/connect/requests/${encodeURIComponent(sessionStorage.twiggyAllow)}`);
+  } catch (error) {
+    delete sessionStorage.twiggyAllow;
+    return toast(safe(error.message));
+  }
+  const app = safe(asking.app);
+  $("#info").innerHTML = `
+    <div id="mcpbox">
+      <h2>${U(`Allow ${app} to use Twiggy?`, `${app} को Twiggy इस्तेमाल करने दें?`)}</h2>
+      <p>${U("You are logged in as", "आप इस अकाउंट में हैं:")} <b>${safe(state.user.name)}</b> (${safe(state.user.email)}).</p>
+      <ul>
+        <li>${U("It can see your name, address, diet, allergies and budget.", "यह आपका नाम, पता, खाने की पसंद, एलर्जी और बजट देख सकेगा।")}</li>
+        <li>${U("It can change your cart and budget, place orders and cancel them.", "यह कार्ट और बजट बदल सकेगा, ऑर्डर कर सकेगा और कैंसल कर सकेगा।")}</li>
+        <li>${U("It can't see your password or change your address or allergies.", "यह आपका पासवर्ड नहीं देख सकता, और पता या एलर्जी नहीं बदल सकता।")}</li>
+      </ul>
+      <p>${U("You will go back to", "इसके बाद आप यहाँ जाएँगे:")} <b>${safe(asking.goes_to)}</b>.
+        ${U("If you didn't start this yourself, choose Don't allow.", "अगर यह आपने शुरू नहीं किया, तो अनुमति न दें।")}</p>
+      <div class="copyrow">
+        <button type="button" class="cta" data-answer="yes">${U("Allow", "अनुमति दें")}</button>
+        <button type="button" class="plain" data-answer="no">${U("Don't allow", "अनुमति न दें")}</button>
+      </div>
+      <button type="button" class="link" data-go="out">${U("Use another account", "दूसरा अकाउंट इस्तेमाल करें")}</button>
+    </div>`;
+  $("#info").showModal();
+}
+
+export async function answer(choice, button) {
+  button.disabled = true;
+  try {
+    const { url } = await api("POST", `/connect/requests/${encodeURIComponent(sessionStorage.twiggyAllow)}`, {
+      allow: choice === "yes",
+    });
+    delete sessionStorage.twiggyAllow;
+    location.assign(url);
+  } catch (error) {
+    button.disabled = false;
+    toast(safe(error.message));
   }
 }
 

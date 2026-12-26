@@ -29,7 +29,7 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, bytes.fromhex(expected))
 
 
-def _hash_token(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -37,7 +37,7 @@ def create_token(session: Session, user_id: int, mcp_only: bool = False) -> str:
     token = secrets.token_urlsafe(32)
     session.add(
         ApiToken(
-            token_hash=_hash_token(token),
+            token_hash=hash_token(token),
             user_id=user_id,
             expires_at=datetime.now(timezone.utc) + TOKEN_LIFETIME,
             mcp_only=mcp_only,
@@ -47,7 +47,7 @@ def create_token(session: Session, user_id: int, mcp_only: bool = False) -> str:
 
 
 def delete_token(session: Session, token: str) -> None:
-    session.execute(delete(ApiToken).where(ApiToken.token_hash == _hash_token(token)))
+    session.execute(delete(ApiToken).where(ApiToken.token_hash == hash_token(token)))
 
 
 def get_user_by_token(session: Session, token: str, for_mcp: bool = False) -> User | None:
@@ -55,7 +55,7 @@ def get_user_by_token(session: Session, token: str, for_mcp: bool = False) -> Us
         select(User)
         .join(ApiToken, ApiToken.user_id == User.id)
         .where(
-            ApiToken.token_hash == _hash_token(token),
+            ApiToken.token_hash == hash_token(token),
             ApiToken.expires_at > datetime.now(timezone.utc),
         )
     )

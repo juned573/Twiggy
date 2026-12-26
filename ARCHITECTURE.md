@@ -29,7 +29,8 @@ of them.
    |--< cart_items >-- dishes >-- restaurants
    |--< confirmations                 user, cart fingerprint, expiry, used or not
    |--< orders --< order_items        one confirmation can create only one order
-   \--< groups --< group_items        a shared cart, and what each friend added
+   |--< groups --< group_items        a shared cart, and what each friend added
+   \--< oauth_requests >-- oauth_clients   an AI app asking for permission
 ```
 
 - Every cart line, confirmation, order and token has a `user_id`. Each query asks for that user,
@@ -118,6 +119,19 @@ The link holds a random code. Friends have to log in, so their own diet and alle
 Their dishes go into the owner's cart, which also cancels any preview the owner had open. A database
 lock stops friends from adding while the owner is ordering.
 
+### Two ways to connect an AI app
+
+Claude and Cursor accept a pasted bearer token, which the user makes on the website. ChatGPT doesn't, so
+Twiggy also supports OAuth:
+
+1. The app registers itself and sends the user to Twiggy with a PKCE challenge.
+2. The user logs in, sees the app's name and address, and clicks "Allow".
+3. The app gets a code that works once, for 2 minutes, and swaps it for a token.
+
+The MCP library checks the protocol, and `oauth.py` stores the data. Both ways end with the same kind of
+token, so every rule after that is the same. The app's name is its own claim, so the page also shows
+which address the user goes back to.
+
 ## Trade-offs
 
 | Choice | Instead of | Good | Bad |
@@ -128,6 +142,7 @@ lock stops friends from adding while the owner is ordering.
 | Small, fast models | Bigger ones | Quick, and free | More mistakes for the code to catch |
 | Menus in memory | A query each time | Instant search | Restart after new data |
 | Status from the clock | A background job | Survives a sleeping host | Every order takes the same 4 minutes |
+| OAuth tokens for 30 days, no refresh tokens | Short tokens that renew themselves | Less to store and to get wrong | Signing in again every month |
 | New confirmation after any change | Updating the old one | The user approves the exact order | One more "yes" |
 
 ## Security
@@ -155,7 +170,7 @@ lock stops friends from adding while the owner is ordering.
 | `app/genie.py`, `genie_tools.py`, `chat.py` | The chat assistant |
 | `app/gemini.py` | Talks to Google's Gemini API |
 | `app/auth.py`, `security.py` | Accounts, profiles and tokens |
-| `app/connect.py` | Tokens for Claude and other AI apps |
+| `app/connect.py`, `oauth.py` | Connecting Claude, ChatGPT and other AI apps |
 | `app/group.py`, `today.py` | Group orders, time and weather ideas |
 | `web/` | The website: plain HTML, CSS and JavaScript, no build step |
 | `evals/run.py` | Runs the sample requests and scores them |

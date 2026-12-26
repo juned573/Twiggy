@@ -150,6 +150,7 @@ const buttons = {
   copy: connect.copy,
   newToken: connect.newToken,
   disconnect: connect.disconnect,
+  answer: connect.answer,
 
   // Genie
   prompt: (text) => {
@@ -277,6 +278,7 @@ async function enter() {
   cart.drawBadges();
   go("home");
   const wave = () => {
+    if (connect.hasRequest()) return connect.openRequest(); // sent here by an AI app
     if (group.isGuest()) return group.openGroup(); // came through a friend's link
     setTimeout(() => ($("#hi").hidden = false), 900);
   };
@@ -299,6 +301,7 @@ home.startHome();
 menu.startMenus();
 genie.startGenie();
 connect.startConnect();
+connect.rememberRequest();
 group.startGroups();
 group.rememberLink();
 account.showAuthForm(false);

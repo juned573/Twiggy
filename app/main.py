@@ -30,7 +30,8 @@ app.mount("/static", StaticFiles(directory=WEB))
 
 @app.get("/", include_in_schema=False)
 def home() -> FileResponse:
-    return FileResponse(WEB / "index.html")
+    # Nobody may show Twiggy inside their own page and trick users into clicking "Allow"
+    return FileResponse(WEB / "index.html", headers={"X-Frame-Options": "DENY"})
 
 
 @app.exception_handler(TwiggyError)

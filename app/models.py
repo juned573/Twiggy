@@ -51,6 +51,32 @@ class ApiToken(Base):
     mcp_only: Mapped[bool] = mapped_column(server_default=false())
 
 
+class AiApp(Base):
+    """An AI app that registered itself for "sign in with Twiggy" (OAuth)."""
+
+    __tablename__ = "oauth_clients"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    details: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AppRequest(Base):
+    """An AI app asking a user for permission. Deleted once the app has its token."""
+
+    __tablename__ = "oauth_requests"
+
+    id_hash: Mapped[str] = mapped_column(primary_key=True)
+    app_id: Mapped[str] = mapped_column(ForeignKey("oauth_clients.id"))
+    details: Mapped[dict] = mapped_column(JSON)
+    # Both empty until the user clicks "Allow"
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str | None] = mapped_column(unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Restaurant(Base):
     __tablename__ = "restaurants"
 

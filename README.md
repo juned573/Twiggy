@@ -59,7 +59,9 @@ For Cursor, put this in `~/.cursor/mcp.json` and restart it. I haven't tested th
 }
 ```
 
-ChatGPT can't connect yet. Its custom MCP servers need OAuth, and Twiggy uses bearer tokens.
+Apps that can't take a pasted token, like ChatGPT, can sign in with OAuth. Add the server URL, choose
+OAuth, log in to Twiggy and click **Allow**. I tested this with the official Python client, but not in
+ChatGPT itself, because OpenAI lists custom MCP servers only for Business, Enterprise and Edu plans.
 
 | Tool | What it does |
 |---|---|
@@ -200,7 +202,7 @@ restaurant to order from later, the Hindi website, and Genie's place on the page
 
 ## Known limits
 
-- No OAuth, so AI apps that need it, like ChatGPT, can't connect.
+- An AI app connected with OAuth has to sign in again after 30 days.
 - Restaurants, riders and payments are simulated. An order takes about 4 minutes.
 - Allergens come from the dataset. Twiggy never says that a dish is 100% safe.
 - The AI runs on a free plan, so an answer can take several seconds when Google is busy.
