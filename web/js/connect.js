@@ -25,8 +25,8 @@ function draw(active) {
     <div id="mcpbox">
       <h2>${U("Connect to Claude", "Claude से जोड़ें")}</h2>
       <p>${U(
-        "Order from Twiggy inside Claude, or any AI app that supports MCP. It uses your own profile, so your diet, allergies, city and budget apply there too.",
-        "Claude या MCP वाले किसी भी AI ऐप से Twiggy पर ऑर्डर कीजिए। वहाँ भी आपकी पसंद, एलर्जी, शहर और बजट लागू रहेंगे।",
+        "Order from Twiggy inside Claude, or any MCP app that accepts a bearer token. It uses your own profile, so your diet, allergies, city and budget apply there too.",
+        "Claude या bearer token लेने वाले किसी भी MCP ऐप से Twiggy पर ऑर्डर कीजिए। वहाँ भी आपकी पसंद, एलर्जी, शहर और बजट लागू रहेंगे।",
       )}</p>
       ${copyRow("mcpurl", U("Server URL", "सर्वर का पता (Server URL)"), `${location.origin}/mcp`)}
       ${token ? copyRow("mcptoken", U("Your token", "आपका टोकन"), token) : ""}

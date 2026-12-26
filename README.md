@@ -46,6 +46,21 @@ For any other client: the address is `https://twiggy-psi-three.vercel.app/mcp` (
 the header `Authorization: Bearer <token>`. Test tokens from the section above work too. To try it by
 hand, run `npx @modelcontextprotocol/inspector`.
 
+For Cursor, put this in `~/.cursor/mcp.json` and restart it. I haven't tested this one myself:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-psi-three.vercel.app/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+ChatGPT can't connect yet. Its custom MCP servers need OAuth, and Twiggy uses bearer tokens.
+
 | Tool | What it does |
 |---|---|
 | `search_restaurants` | Finds dishes by name, cuisine, price, rating, spice and delivery time |
@@ -185,6 +200,7 @@ restaurant to order from later, the Hindi website, and Genie's place on the page
 
 ## Known limits
 
+- No OAuth, so AI apps that need it, like ChatGPT, can't connect.
 - Restaurants, riders and payments are simulated. An order takes about 4 minutes.
 - Allergens come from the dataset. Twiggy never says that a dish is 100% safe.
 - The AI runs on a free plan, so an answer can take several seconds when Google is busy.
