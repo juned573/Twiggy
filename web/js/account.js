@@ -75,18 +75,31 @@ async function leaveFrontPage() {
 // ---- sign up and log in
 
 let joining = false;
+let resetting = false; // the user forgot the password and has a recovery code
+let newCode = null; // from the server, to show once after logging in
 
-export function showAuthForm(join) {
+export function takeNewCode() {
+  const code = newCode;
+  newCode = null;
+  return code;
+}
+
+export function showAuthForm(join, reset = false) {
   joining = join;
+  resetting = reset;
   showProblem("");
+  $$("#auth .reset").forEach((field) => (field.hidden = !reset));
+  $("#forgot").hidden = join || reset;
+  $("#ucode").value = "";
   $$("#auth .new").forEach((field) => (field.hidden = !join));
   $("#upass").value = "";
-  $("#upass").autocomplete = join ? "new-password" : "current-password";
-  setText($("#ahead"), join ? "Create your account" : "Log in");
+  $("#upass").autocomplete = join || reset ? "new-password" : "current-password";
+  setText($("#ahead"), join ? "Create your account" : reset ? "Set a new password" : "Log in");
+  setText($("#plabel"), reset ? "New password" : "Password");
   setText($("#ulabel"), join ? "Username" : "Username or email");
-  setText($("#abtn"), join ? "Create account" : "Log in");
-  setText($("#aask"), join ? "Already have an account?" : "New to Twiggy?");
-  setText($("#switch"), join ? "Log in" : "Create an account");
+  setText($("#abtn"), join ? "Create account" : reset ? "Save and log in" : "Log in");
+  setText($("#aask"), join ? "Already have an account?" : reset ? "Remember it now?" : "New to Twiggy?");
+  setText($("#switch"), join || reset ? "Log in" : "Create an account");
 }
 
 function showProblem(text) {
@@ -95,7 +108,7 @@ function showProblem(text) {
 }
 
 // Quick checks in the user's language. The server checks everything again.
-function formProblem({ name, username, email, password }) {
+function formProblem({ name, username, email, password, code }) {
   if (joining && !FULL_NAME.test(name)) {
     return U("Please enter your full name, letters only.", "अपना पूरा नाम लिखिए, सिर्फ़ अक्षर।");
   }
@@ -108,7 +121,13 @@ function formProblem({ name, username, email, password }) {
   if (joining && !EMAIL.test(email)) {
     return U("Please enter a full email address, like name@example.com.", "पूरा ईमेल लिखिए, जैसे name@example.com।");
   }
-  if (joining && password.length < 8) {
+  if (resetting && !code) {
+    return U(
+      "Enter the recovery code you saved when you signed up.",
+      "वह रिकवरी कोड लिखिए, जो आपने अकाउंट बनाते समय सेव किया था।",
+    );
+  }
+  if ((joining || resetting) && password.length < 8) {
     return U("The password needs at least 8 characters.", "पासवर्ड में कम से कम 8 अक्षर हों।");
   }
   if (!username || !password) {
@@ -127,6 +146,7 @@ async function submitAuth(event) {
     username: $("#uname").value.trim(),
     email: $("#email").value.trim(),
     password: $("#upass").value,
+    code: $("#ucode").value.trim(),
     city: $("#acity").value,
   };
   const problem = formProblem(form);
@@ -136,14 +156,25 @@ async function submitAuth(event) {
   $("#abtn").disabled = true;
   showProblem("");
   try {
+    const { username: login, password, code } = form;
     const reply = joining
       ? await api("POST", "/auth/signup", form)
-      : await api("POST", "/auth/login", { login: form.username, password: form.password });
+      : resetting
+        ? await api("POST", "/auth/reset", { login, code, password })
+        : await api("POST", "/auth/login", { login, password });
+    newCode = reply.recovery_code;
     setToken(reply.token);
     await Promise.all([new Promise((ready) => announce("signed-in", ready)), leaveFrontPage()]);
-    $("#upass").value = "";
+    $("#upass").value = $("#ucode").value = "";
   } catch (error) {
-    if (error.status === 401) {
+    if (error.status === 401 && resetting) {
+      showProblem(
+        U(
+          "This username or recovery code is not right. A code works only once.",
+          "यूज़रनेम या रिकवरी कोड सही नहीं है। एक कोड एक ही बार चलता है।",
+        ),
+      );
+    } else if (error.status === 401) {
       showProblem(
         U(
           "This username, email or password is not right. New here? Create an account below.",
@@ -280,8 +311,12 @@ export function startAccount() {
   $("#auth").noValidate = true; // the browser's own messages ignore the page's language
   $("#auth").onsubmit = submitAuth;
   $("#switch").onclick = () => {
-    showAuthForm(!joining);
+    showAuthForm(!joining && !resetting);
     $(joining ? "#fname" : "#uname").focus();
+  };
+  $("#forgot").onclick = () => {
+    showAuthForm(false, true);
+    $("#uname").focus();
   };
   $("#budget").oninput = () => ($("#bud").textContent = rupees(Number($("#budget").value)));
   $("#aform").onsubmit = submitAddress;

@@ -3051,7 +3051,9 @@ body:has(#genie:not([hidden])) #dmini {
   pointer-events: none;
 }
 
-#mcpbox {
+#mcpbox,
+#codebox,
+#passform {
   display: grid;
   gap: 14px;
 }
@@ -3066,6 +3068,15 @@ body:has(#genie:not([hidden])) #dmini {
   min-width: 0;
   font-family: ui-monospace, Consolas, monospace;
   font-size: 14px;
+}
+
+/* On a phone the whole code must be readable */
+#codebox .copyrow {
+  flex-wrap: wrap;
+}
+
+#codebox .copyrow input {
+  flex: 1 0 230px;
 }
 
 .copyrow button {
@@ -3084,7 +3095,8 @@ body:has(#genie:not([hidden])) #dmini {
   list-style: disc;
 }
 
-#mcpbox .link {
+#mcpbox .link,
+#passform .link {
   justify-self: start;
   text-decoration: underline;
   text-underline-offset: 4px;

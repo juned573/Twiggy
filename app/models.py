@@ -27,6 +27,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(unique=True)
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str | None]  # never the real password
+    recovery_hash: Mapped[str | None]  # for a forgotten password, works once
     address: Mapped[str]  # empty until the user gives one
     city: Mapped[str]
     lat: Mapped[float]

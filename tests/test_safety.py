@@ -1,6 +1,7 @@
 """These go through /mcp, like a real AI app does."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
@@ -107,8 +108,50 @@ def test_users_cannot_use_each_others_ids(customer):
         stranger.use("track_order", order_id=order["id"])
 
 
-def test_order_above_2000_needs_a_second_yes(customer):
+def test_going_over_budget_needs_its_own_yes(customer):
+    person = customer(budget=300)
+    first = person.use("place_order", confirmation_id=person.preview(quantity=2))
+    assert not first["placed"]
+    assert first["over_budget_by"] == 156
+    assert "go over budget" in first["message"]
+    with pytest.raises(Refused, match="no orders"):
+        person.use("track_order")
+
+    # Making the cart smaller cancels the question
+    person.use("add_to_cart", dish_id=RICE, quantity=1)
+    with pytest.raises(Refused, match="cart changed"):
+        person.use("place_order", confirmation_id=first["confirmation_id"])
+    again = person.use("place_order", confirmation_id=person.preview(quantity=2))
+    yes = person.use("place_order", confirmation_id=again["confirmation_id"])
+    assert yes["placed"]
+
+
+def test_dishes_added_at_the_same_moment(customer):
     person = customer()
+
+    def add(dish: str) -> bool:
+        try:
+            return bool(person.use("add_to_cart", dish_id=dish))
+        except Refused as error:
+            assert "one restaurant" in str(error)
+            return False
+
+    with ThreadPoolExecutor(6) as together:
+        same_place = list(together.map(add, [RICE, PANEER, CHOLE, RICE, PANEER, CHOLE]))
+    assert all(same_place)
+    assert len(person.use("view_cart")["items"]) == 3
+
+    other = customer()
+    found = other.use("search_restaurants", text="paneer", limit=2)["restaurants"]
+    person = other
+    with ThreadPoolExecutor(6) as together:
+        added = list(together.map(add, [r["dishes"][0]["id"] for r in found] * 3))
+    assert added.count(True) == 3
+    assert len(person.use("view_cart")["items"]) == 1
+
+
+def test_order_above_2000_needs_a_second_yes(customer):
+    person = customer(budget=5000)
     first = person.use("place_order", confirmation_id=person.preview(quantity=9))
     assert not first["placed"]
     second = person.use("place_order", confirmation_id=first["confirmation_id"])

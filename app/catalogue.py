@@ -1,22 +1,30 @@
 from collections import Counter
+from difflib import get_close_matches
 from math import asin, ceil, cos, radians, sin, sqrt
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Dish, Restaurant, User
 from app.rules import TwiggyError, blocked_reason
+from app.schemas import known_allergens
 
 MINUTES_PER_KM = 2  # assuming a rider averages 30 km/h
 DISHES_SHOWN = 4  # per restaurant in search results
 
-Cuisine = Literal[
-    "South Indian", "North Indian", "Chinese", "Biryani",
-    "Street Food", "Healthy", "Desserts", "Seafood",
+Cuisine = Annotated[
+    Literal[
+        "South Indian", "North Indian", "Chinese", "Biryani",
+        "Street Food", "Healthy", "Desserts", "Seafood",
+    ],
+    BeforeValidator(lambda word: word.strip().title() if isinstance(word, str) else word),
 ]
-Allergen = Literal["gluten", "dairy", "egg", "peanut", "tree_nut", "soy", "shellfish"]
+Allergens = Annotated[
+    list[Literal["gluten", "dairy", "egg", "peanut", "tree_nut", "soy", "shellfish"]],
+    BeforeValidator(known_allergens),  # so "peanuts" works too
+]
 
 
 class SearchFilters(BaseModel):
@@ -28,7 +36,7 @@ class SearchFilters(BaseModel):
     max_eta: int | None = Field(None, gt=0, description="Delivery time in minutes")
     min_spice: int | None = Field(None, ge=0, le=5)
     max_spice: int | None = Field(None, ge=0, le=5)
-    avoid_allergens: list[Allergen] = Field([], description="Besides the profile's")
+    avoid_allergens: Allergens = Field([], description="Besides the profile's")
     restaurant_id: str | None = Field(None, description="Only this restaurant")
     limit: int = Field(8, ge=1, le=20, description="Number of restaurants")
 
@@ -148,6 +156,22 @@ def has_word(dish: Dish, restaurant: Restaurant, word: str) -> bool:
         return dish.veg_type == "veg"
     part = word.removesuffix("s")  # "biryanis" should also find "biryani"
     return part in dish.name.lower() or part in restaurant.name.lower()
+
+
+def fix_spelling(session: Session, city: str, text: str) -> str:
+    """Changes unknown words to the closest known one, like "panner" to "paneer"."""
+    rows = city_rows(session, city).values()
+    known = {
+        word
+        for dish, place in rows
+        for word in f"{dish.name} {place.name}".lower().replace("(", "").replace(")", "").split()
+    }
+    fixed = []
+    for word in text.lower().split()[:10]:
+        exists = any(has_word(dish, place, word) for dish, place in rows)
+        close = [] if exists else get_close_matches(word, known, n=1, cutoff=0.8)
+        fixed.append(close[0] if close else word)
+    return " ".join(fixed)
 
 
 def matches(dish: Dish, restaurant: Restaurant, filters: SearchFilters) -> bool:

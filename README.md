@@ -60,8 +60,8 @@ For Cursor, put this in `~/.cursor/mcp.json` and restart it. I haven't tested th
 ```
 
 Apps that can't take a pasted token, like ChatGPT, can sign in with OAuth. Add the server URL, choose
-OAuth, log in to Twiggy and click **Allow**. I tested this with the official Python client, but not in
-ChatGPT itself, because OpenAI lists custom MCP servers only for Business, Enterprise and Edu plans.
+OAuth, log in to Twiggy and click **Allow**. This works in ChatGPT, if your plan allows custom MCP
+servers. Gemini uses the same sign-in, but Google offers it only in the US, so I haven't tested it.
 
 | Tool | What it does |
 |---|---|
@@ -71,7 +71,7 @@ ChatGPT itself, because OpenAI lists custom MCP servers only for Business, Enter
 | `view_cart` | Shows the cart, total and problems |
 | `preview_order` | Checks everything and returns a confirmation id. Orders nothing |
 | `place_order` | Orders, only with a valid confirmation id |
-| `track_order` | Shows the status of an order |
+| `track_order` | Shows the status of an order, or of the latest one |
 | `cancel_order` | Cancels, before cooking starts |
 
 Two more tools are my own additions. `get_profile` shows whose account is connected, and
@@ -83,7 +83,7 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 |---|---|
 | M1 Sign up, log in, profile | Done |
 | M2 Search, menus, carts, order lifecycle | Done |
-| M3 MCP server with 8 tools | Done. Tested with Claude, MCP Inspector and the official Python client |
+| M3 MCP server with 8 tools | Done. Tested with Claude, ChatGPT, MCP Inspector and the official Python client |
 | M4 Genie: many turns, questions, preview before every order | Done |
 | M5 Guardrails in code | Done |
 | M6 Evals on all 40 intents | Done. 40 of 40 pass, see below |
@@ -91,7 +91,8 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 | G2 "My usual" from past orders | Done |
 | G3 Live order updates in the chat | Done |
 | Bonus: voice, Hindi and Hinglish, group orders, time and weather ideas | Done |
-| Password reset by email | Not built |
+| Forgotten password, with a recovery code | Done |
+| Password reset by email | Not built, see known limits |
 
 ## What Genie can do
 
@@ -99,6 +100,9 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 - Remembers the conversation: "make it two", "swap it for something less spicy".
 - Asks one short question when a request is too vague.
 - Shows the cart, total and address before every order, and waits for a clear "yes".
+- Asks "Do you want to go over budget?" when the total is above your budget, and orders only after
+  a second yes. The same rule covers orders above Rs 2,000, the website and other AI apps.
+- Understands small spelling mistakes, like "panner".
 - Knows "my usual" from past orders, and pushes order updates into the chat.
 
 **Extra features**
@@ -158,7 +162,7 @@ preview, and an MCP tool call took about 0.2 seconds.
 The last two are corrections to the checks, so they explain part of the higher score.
 
 **What can still go wrong:** an AI doesn't answer the same way every time, so another run can score a
-little lower. The rules for allergies, diet and ordering don't depend on that.
+little lower. A later run got 39 of 40, because Google didn't answer one request. The rules for allergies, diet and ordering don't depend on that.
 
 ## Run it on your computer
 
@@ -203,6 +207,8 @@ restaurant to order from later, the Hindi website, and Genie's place on the page
 ## Known limits
 
 - An AI app connected with OAuth has to sign in again after 30 days.
+- A forgotten password needs the recovery code that you get when you sign up. There is no reset by
+  email, because that needs a mail service. Older accounts can make a code under "Password".
 - Restaurants, riders and payments are simulated. An order takes about 4 minutes.
 - Allergens come from the dataset. Twiggy never says that a dish is 100% safe.
 - The AI runs on a free plan, so an answer can take several seconds when Google is busy.

@@ -38,15 +38,20 @@
           Email
           <input id="email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false">
         </label>
+        <label class="field reset" hidden>
+          Recovery code
+          <input id="ucode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR">
+        </label>
         <div class="two">
           <label class="field">
-            Password
+            <span id="plabel">Password</span>
             <input id="upass" type="password" maxlength="100" autocomplete="current-password">
           </label>
           <label class="field new" id="authcity" hidden>City<select id="acity"></select></label>
         </div>
         <p id="autherr" class="no" role="alert" hidden></p>
         <button class="cta" id="abtn">Log in</button>
+        <button type="button" class="link" id="forgot">Forgot password?</button>
         <p id="anew">
           <span id="aask">New to Twiggy?</span>
           <button type="button" class="link" id="switch">Create an account</button>
@@ -84,6 +89,7 @@
       <button class="nav" data-go="prefs">Food choices and budget</button>
       <button class="nav" data-go="address">Delivery address</button>
       <button class="nav" data-go="orders">Orders and bills</button>
+      <button class="nav" data-go="password">Password</button>
       <button class="nav" data-go="connect">Connect to Claude</button>
       <button class="nav" data-go="out">Log out</button>
     </div>
@@ -154,7 +160,7 @@
         </div>
         <div>
           <h3>You always decide</h3>
-          <p class="soft">Genie waits for your yes, and asks twice when an order is above ₹2,000.</p>
+          <p class="soft">Genie waits for your yes, and asks twice when an order is over your budget or above ₹2,000.</p>
         </div>
       </section>
       <footer>

@@ -140,11 +140,21 @@ def describe(
     )
 
 
+def lock(session: Session, user: User) -> None:
+    """Makes changes to one cart take turns, until the next commit.
+
+    AI apps often add two dishes at the same moment. Without this, both see an empty
+    cart, and it could end up with dishes from two restaurants.
+    """
+    session.execute(select(User.id).where(User.id == user.id).with_for_update(key_share=True))
+
+
 def set_quantity(session: Session, user: User, change: CartChange) -> CartOut:
     found = find_dish(session, user, change.dish_id)
     if found is None:
         raise TwiggyError(f"There is no dish {change.dish_id}", 404)
     dish, restaurant = found
+    lock(session, user)
     items = own_items(session, user)
     existing = next((item for item in items if item.dish_id == dish.id), None)
     group = open_group(session, user)

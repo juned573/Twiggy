@@ -9,6 +9,7 @@ import * as group from "./group.js";
 import * as home from "./home.js";
 import * as menu from "./menu.js";
 import * as orders from "./orders.js";
+import { openPassword, showCode } from "./password.js";
 import * as shop from "./shop.js";
 import * as list from "./sidelist.js";
 import { drawToday, loadToday } from "./today.js";
@@ -33,6 +34,7 @@ function go(place) {
   if (place === "prefs") return account.openChoices();
   if (place === "address") return account.openAddress();
   if (place === "profile") return account.showProfile();
+  if (place === "password") return openPassword();
   if (place === "credits") return menu.showCredits();
   if (place === "connect") return connect.openConnect();
   if (place === "out") return account.logOut();
@@ -139,6 +141,7 @@ const buttons = {
   empty: () => cart.empty(),
   swap: cart.swapTo,
   ok: cart.closeNotice,
+  stay: cart.stayInBudget,
 
   // group orders
   share: group.shareCart,
@@ -265,6 +268,12 @@ function showToday() {
   loadToday().then(() => state.page === "home" && shop.dishes().length && drawToday());
 }
 
+// AI apps share this link after an order. The user may have to log in first.
+if (new URLSearchParams(location.search).has("track")) {
+  sessionStorage.twiggyTrack = "yes";
+  history.replaceState(null, "", "/");
+}
+
 async function enter() {
   state.user = await account.loadProfile();
   showToday();
@@ -276,14 +285,17 @@ async function enter() {
   $("#shop").hidden = false;
   words.paintPage();
   cart.drawBadges();
-  go("home");
+  go(sessionStorage.twiggyTrack ? "orders" : "home");
+  delete sessionStorage.twiggyTrack;
   const wave = () => {
     if (connect.hasRequest()) return connect.openRequest(); // sent here by an AI app
     if (group.isGuest()) return group.openGroup(); // came through a friend's link
     setTimeout(() => ($("#hi").hidden = false), 900);
   };
-  if (state.user.choices_made) wave();
-  else account.openChoices(wave);
+  const start = () => (state.user.choices_made ? wave() : account.openChoices(wave));
+  const code = account.takeNewCode();
+  if (code) showCode(code, start);
+  else start();
 }
 
 on("signed-in", async (ready) => {

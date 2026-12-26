@@ -12,10 +12,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app import cart, catalogue, orders
-from app.db import SessionLocal
+from app.db import SessionLocal, explain
 from app.models import User
 from app.oauth import SITE, TwiggySignIn
 from app.rules import TwiggyError
@@ -23,9 +24,11 @@ from app.rules import TwiggyError
 INSTRUCTIONS = """Twiggy orders food for the signed-in user.
 - Search and cart tools already apply the user's diet, allergens and city.
 - If the request is too vague to search, ask one short question first.
-- Before ordering, call preview_order, show the user the items, total and address,
-  and wait for a clear yes. Only then call place_order.
-- If place_order returns placed=false, ask the user again before using the new ID.
+- If the user wants to order, call preview_order in the same turn as add_to_cart. Show its items,
+  total and address, and wait for a clear yes. Only then call place_order.
+- The total from the cart is not a preview. Nobody can say yes to it.
+- If place_order returns placed=false, nothing is ordered. Ask the user its question, for
+  example if they want to go over budget. Use the new ID only after another yes.
 - Never say a dish is 100% safe. Say which allergens are listed.
 - If the user gives a new budget, use change_budget.
 - Tools cannot change the user's city or address. The user does that in their profile.
@@ -60,6 +63,8 @@ def signed_in() -> Iterator[tuple[Session, User]]:
             yield session, user
         except TwiggyError as error:
             raise ToolError(error.message) from error
+        except DBAPIError as error:
+            raise ToolError(explain(error)[0]) from error
 
 
 class SearchOut(BaseModel):
@@ -86,7 +91,7 @@ def search_restaurants(
     min_spice: Annotated[int | None, Field(ge=0, le=5)] = None,
     max_spice: Annotated[int | None, Field(ge=0, le=5)] = None,
     avoid_allergens: Annotated[
-        list[catalogue.Allergen], Field(description="Besides the profile's")
+        catalogue.Allergens, Field(description="Besides the profile's")
     ] = [],
     restaurant_id: Annotated[
         str | None, Field(description="Search in this restaurant only")
@@ -95,6 +100,8 @@ def search_restaurants(
 ) -> SearchOut:
     """Find open restaurants in the user's city, with dishes that are allowed for them."""
     with signed_in() as (session, user):
+        wanted = text and text.strip().lower()
+        text = wanted and catalogue.fix_spelling(session, user.city, wanted)
         filters = catalogue.SearchFilters(
             text=text,
             cuisine=cuisine,
@@ -115,6 +122,8 @@ def search_restaurants(
             f"{len(found)} restaurants in {user.city}, "
             f"dishes up to Rs {price}, diet: {user.diet}."
         )
+        if text and text != " ".join(wanted.split()):
+            message += f" Searched for '{text}', because nothing is called '{wanted}'."
         if hidden:
             reasons = ", ".join(f"{n}: {why}" for why, n in hidden.most_common(3))
             message += f" Tell the user why matching dishes were left out ({reasons})."
@@ -146,7 +155,7 @@ def add_to_cart(
 
 @mcp.tool(annotations=READ_ONLY)
 def view_cart() -> cart.CartOut:
-    """Show the cart, its total and any problems."""
+    """Show the cart, its total and any problems. To order, use preview_order instead."""
     with signed_in() as (session, user):
         return cart.view(session, user)
 
@@ -162,12 +171,23 @@ def preview_order() -> orders.PreviewOut:
 def place_order(confirmation_id: str) -> orders.PlaceResult:
     """Place the previewed order. Call only after the user says yes to the preview."""
     with signed_in() as (session, user):
-        return orders.place(session, user, confirmation_id)
+        result = orders.place(session, user, confirmation_id)
+    if result.placed:
+        result.message = (
+            f"Order placed. Give the user the order ID, and say they can cancel for "
+            f"{orders.CANCEL_SECONDS} seconds. Then offer to track it here with track_order, "
+            f"and share the live tracking page: {SITE}/?track"
+        )
+    return result
 
 
 @mcp.tool(annotations=READ_ONLY)
-def track_order(order_id: str) -> orders.OrderOut:
-    """Show an order's current status."""
+def track_order(
+    order_id: Annotated[
+        str | None, Field(description="Leave it out for the latest order")
+    ] = None,
+) -> orders.OrderOut:
+    """Show an order's current status. Until it is DELIVERED, offer to check again."""
     with signed_in() as (session, user):
         return orders.track(session, user, order_id)
 

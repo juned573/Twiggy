@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import ApiToken, User
 
 TOKEN_LIFETIME = timedelta(days=30)
+CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0, O, 1 or I, they look alike
 
 
 def _scramble(password: str, salt: bytes) -> bytes:
@@ -27,6 +28,19 @@ def verify_password(password: str, stored: str) -> bool:
     salt, expected = stored.split(":")
     actual = _scramble(password, bytes.fromhex(salt))
     return hmac.compare_digest(actual, bytes.fromhex(expected))
+
+
+def new_recovery_code(user: User) -> str:
+    """Replaces the user's old code. Shown once; the database keeps only the hash."""
+    code = "-".join(
+        "".join(secrets.choice(CODE_LETTERS) for _ in range(4)) for _ in range(4)
+    )
+    user.recovery_hash = hash_code(code)
+    return code
+
+
+def hash_code(code: str) -> str:
+    return hash_token("".join(letter for letter in code.upper() if letter.isalnum()))
 
 
 def hash_token(token: str) -> str:

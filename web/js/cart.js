@@ -122,8 +122,8 @@ export function drawBadges() {
   for (const notice of $$(".over")) {
     notice.hidden = over <= 0 || noticeClosedAt === total;
     notice.querySelector("span").textContent = U(
-      `Just letting you know: you are ${rupees(over)} over today's budget of ${rupees(budget)}. You can still order.`,
-      `बस बता रहे हैं: आप आज के ${rupees(budget)} के बजट से ${rupees(over)} ऊपर हैं। आप फिर भी ऑर्डर कर सकते हैं।`,
+      `Just letting you know: you are ${rupees(over)} over today's budget of ${rupees(budget)}. I'll ask once more before you order.`,
+      `बस बता रहे हैं: आप आज के ${rupees(budget)} के बजट से ${rupees(over)} ऊपर हैं। ऑर्डर से पहले एक बार और पूछेंगे।`,
     );
   }
 }
@@ -136,7 +136,7 @@ export function closeNotice() {
 // ---- the cart box. The server gives a confirmation id for exactly this cart.
 
 let preview = null; // {id, expires} or null
-let askAgain = false; // above Rs 2,000 the user confirms twice
+let askAgain = false; // over budget or above Rs 2,000 the user confirms twice
 
 async function getPreview() {
   preview = null;
@@ -230,13 +230,21 @@ function fullCart(lines) {
     </div>
     ${
       askAgain
-        ? `<p class="no" style="margin-bottom:10px">${U(
-            "This order is above ₹2,000. Please confirm once more.",
-            "यह ऑर्डर ₹2,000 से ऊपर है। एक बार और हाँ कहिए।",
-          )}</p>`
+        ? `<p class="no" role="alert" style="margin-bottom:10px">${
+            total > budget
+              ? U(
+                  `Do you want to go ${rupees(total - budget)} over your budget?`,
+                  `क्या आप बजट से ${rupees(total - budget)} ऊपर जाना चाहते हैं?`,
+                )
+              : U(
+                  "This order is above ₹2,000. Please confirm once more.",
+                  "यह ऑर्डर ₹2,000 से ऊपर है। एक बार और हाँ कहिए।",
+                )
+          }</p>`
         : ""
     }
     <button class="cta" id="pay" style="width:100%">${payLabel(total, address)}</button>
+    ${askAgain && total > budget ? `<button class="plain wide" data-stay>${U("No, stay in my budget", "नहीं, बजट में ही रखें")}</button>` : ""}
     <p class="soft" style="margin-top:10px">${U(
       "After ordering, you have 90 seconds to cancel.",
       "ऑर्डर के बाद कैंसल करने के लिए 90 सेकंड मिलते हैं।",
@@ -265,6 +273,9 @@ function sharePart() {
 
 function payLabel(total, address) {
   if (!address) return U("Add address", "पता जोड़ें");
+  if (askAgain && total > state.user.budget) {
+    return U(`Yes, go over budget: ${rupees(total)}`, `हाँ, बजट से ऊपर चलेगा: ${rupees(total)}`);
+  }
   return askAgain
     ? U(`Yes, confirm again for ${rupees(total)}`, `हाँ, पक्का ऑर्डर करें, ${rupees(total)}`)
     : U(`Yes, order for ${rupees(total)}`, `हाँ, ऑर्डर करें, ${rupees(total)}`);
@@ -298,6 +309,18 @@ export function tick() {
           "This preview expired after 10 minutes. Press the button to refresh it.",
           "10 मिनट पूरे हो गए। ताज़ा करने के लिए बटन दबाइए।",
         );
+}
+
+// Nothing was ordered yet, so the user only has to make the cart smaller
+export function stayInBudget() {
+  openCart();
+  const over = rupees(shop.cartTotal() - state.user.budget);
+  toast(
+    U(
+      `Nothing is ordered. Remove a dish or two to save ${over}.`,
+      `कुछ ऑर्डर नहीं हुआ। ${over} कम करने के लिए कोई डिश हटाइए।`,
+    ),
+  );
 }
 
 let paying = false;

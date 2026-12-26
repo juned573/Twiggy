@@ -3,23 +3,30 @@
 import secrets
 
 import pytest
+from fastapi import HTTPException
 
 from app import today
+from app.auth import not_shared
 from app.genie import is_almost_yes, is_yes, shorten
+from app.models import User
 from conftest import RICE, Refused, delete_user
 
 PANEER = "D1005"  # dairy, from the same restaurant as RICE
 
 
 @pytest.mark.parametrize(
-    "message", ["yes", "Yes please!", "haan ji", "हाँ", "yes, order it"]
+    "message",
+    [
+        "yes", "Yes please!", "haan ji", "हाँ", "yes, order it",
+        "Yes, go over budget", "हाँ, बजट से ऊपर चलेगा", "Haan, budget se upar chalega",
+    ],
 )
 def test_a_clear_yes(message):
     assert is_yes(message)
 
 
 @pytest.mark.parametrize(
-    "message", ["yes but make it two", "no", "yes?", "ok", "is it spicy", "", "haan par ek aur"]
+    "message", ["yes but make it two", "no", "yes?", "ok", "is it spicy", "", "haan par ek aur", "go over budget"]
 )
 def test_not_a_yes(message):
     assert not is_yes(message)
@@ -55,15 +62,20 @@ def test_weather_words_name_no_food():
     assert today.in_words("Pune", idea) == "It is a rainy morning in Pune, 25°C"
 
 
-def test_sign_up_and_log_in(client):
+def new_person() -> dict:
     username = f"test{secrets.token_hex(4)}"
-    details = {
+    return {
         "name": "Test Person",
         "username": username,
         "email": f"{username}@example.com",
         "password": "a-test-password",
         "city": "Pune",
     }
+
+
+def test_sign_up_and_log_in(client):
+    details = new_person()
+    username = details["username"]
     token = client.post("/api/auth/signup", json=details).json()["token"]
     try:
         assert client.post("/api/auth/signup", json=details).status_code == 409
@@ -156,3 +168,91 @@ def test_claude_can_see_the_account_and_change_the_budget(customer):
     assert not owner.use("view_cart")["over_budget"]
     with pytest.raises(Refused):
         owner.use("change_budget", rupees=0)
+
+
+def test_an_ai_app_can_offer_tracking_after_an_order(customer):
+    person = customer()
+    with pytest.raises(Refused, match="no orders yet"):
+        person.use("track_order")
+    placed = person.use("place_order", confirmation_id=person.preview())
+    assert "track_order" in placed["message"] and "/?track" in placed["message"]
+    assert person.use("track_order")["id"] == placed["order"]["id"]
+
+
+def test_a_forgotten_password(client):
+    details = new_person()
+    login = details["username"]
+    joined = client.post("/api/auth/signup", json=details).json()
+    old_token, code = joined["token"], joined["recovery_code"]
+    token = old_token
+
+    def reset(code: str, password: str = "a-new-password"):
+        data = {"login": login, "code": code, "password": password}
+        return client.post("/api/auth/reset", json=data)
+
+    try:
+        assert reset("ABCD-EFGH-JKLM-NPQR").status_code == 401
+        assert reset(code, "short").status_code == 422
+        reply = reset(code.lower().replace("-", " "))  # typed a bit differently
+        token = reply.json()["token"]
+        assert reply.json()["recovery_code"] != code
+        assert reset(code).status_code == 401  # each code works once
+
+        old = client.get("/api/profile", headers={"Authorization": f"Bearer {old_token}"})
+        assert old.status_code == 401  # other devices are logged out
+        for password, status in (("a-test-password", 401), ("a-new-password", 200)):
+            data = {"login": login, "password": password}
+            assert client.post("/api/auth/login", json=data).status_code == status
+    finally:
+        delete_user(token)
+
+
+def test_changing_the_password_needs_the_current_one(client):
+    token = client.post("/api/auth/signup", json=new_person()).json()["token"]
+
+    def change(current: str):
+        return client.put(
+            "/api/auth/password",
+            json={"current": current, "password": "a-new-password"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    try:
+        assert change("not this one").status_code == 403
+        reply = change("a-test-password")
+        assert reply.status_code == 200
+        token = reply.json()["token"]
+        assert change("a-test-password").status_code == 403
+    finally:
+        delete_user(token)
+
+
+def test_nobody_can_lock_the_demo_accounts():
+    with pytest.raises(HTTPException) as error:
+        not_shared(User(username="demo_veg"))
+    assert error.value.status_code == 403
+
+
+@pytest.mark.parametrize("typed", ["panner", "PANEER ", "paneers"])
+def test_search_understands_small_spelling_mistakes(customer, typed):
+    found = customer().use("search_restaurants", text=typed)
+    assert all("Paneer" in d["name"] for r in found["restaurants"] for d in r["dishes"])
+    assert found["restaurants"]
+
+
+def test_everyday_words_work_in_profiles_and_searches(customer):
+    person = customer(diet="Non-Veg", allergens=None)
+    found = person.use(
+        "search_restaurants", cuisine="chinese", avoid_allergens=["peanuts"]
+    )
+    dishes = [dish for place in found["restaurants"] for dish in place["dishes"]]
+    assert dishes and not any("peanut" in dish["allergens"] for dish in dishes)
+
+
+def test_odd_input_gets_a_polite_answer(client, customer):
+    huge = {"diet": "veg", "city": "Pune", "budget": 10**12}
+    assert client.post("/api/eval/token", json=huge).status_code == 422
+    login = {"login": "a\x00b", "password": "x"}
+    assert client.post("/api/auth/login", json=login).status_code == 400
+    with pytest.raises(Refused, match="check it and try again"):
+        customer().use("place_order", confirmation_id="a\x00b")

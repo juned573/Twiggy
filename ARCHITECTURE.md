@@ -53,7 +53,8 @@ nothing depends on it:
 | Allergens and diet | `rules.py`, `cart.py` | A blocked dish can't enter a cart, whoever asks |
 | Profile changed later | `cart.py`, `orders.py` | The cart is checked again at preview and at order |
 | No order without a yes | `orders.py` | `place_order` needs a confirmation id |
-| Above Rs 2,000 | `orders.py` | The first yes only returns a new id, so it takes a second one |
+| Over budget, or above Rs 2,000 | `orders.py` | The first yes only returns a new id and a question, so it takes a second one |
+| Two dishes added at once | `cart.py` | Changes to one cart take turns, so it can never hold two restaurants |
 | Hidden instructions | `catalogue.py` | The dataset's restaurant descriptions never reach the model |
 
 ### The confirmation id
@@ -150,6 +151,9 @@ which address the user goes back to.
 - Passwords are hashed with scrypt and a random salt. Tokens are stored only as SHA-256 hashes.
 - A token made with "Connect to Claude" opens only `/mcp`. If it leaks, nobody can use it to open the
   website or change the address, and the user can remove it.
+- A forgotten password is reset with a recovery code: 16 random characters, stored as a hash, and it
+  works once. A new password logs out every browser and AI app. The shared demo accounts can't
+  change theirs, or one visitor could lock out everyone else.
 - Keys are in environment variables, never in the repository.
 - Text from users and friends is escaped before the page shows it.
 

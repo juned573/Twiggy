@@ -68,6 +68,7 @@ Changing the cart:
 Ordering:
 - Call preview_order when they want to order. The app then shows the total, address and
   delivery time, and asks for a yes. Don't repeat that.
+- If they want to stay in their budget, offer a smaller quantity or a cheaper dish.
 - You don't have place_order. The app places the order when the user types yes.
 - Say an order is placed only if the [App note] in the latest message lists it.
 
@@ -84,6 +85,8 @@ YES = set("yes yeah yep yup haan han haa ha ji हाँ हां हा जी
 ALMOST_YES = set("ok okay sure confirm confirmed proceed place order done final".split())
 POLITE = set("please pls go ahead do it the this my now thanks".split())
 POLITE |= set("karo kar do hai theek bhai कर दो करो".split())
+# The button "Yes, go over budget"
+POLITE |= set("over budget se upar chalega बजट से ऊपर चलेगा".split())
 
 
 def words_of(message: str) -> set[str]:
@@ -299,9 +302,9 @@ async def place(turn: Turn) -> AsyncIterator[dict]:
         ids = [line["dish_id"] for line in data["order"]["items"]]
         wish = await anyio.to_thread.run_sync(next_wish, turn.user_id, ids)
         yield {"type": "order", "order": data["order"], "wish": wish}
-    else:  # above Rs 2,000: a second yes, with a new id
+    else:  # over budget or above Rs 2,000: a second yes, with a new id
         turn.to_confirm = data["confirmation_id"]
-        yield {"type": "confirm_again"}
+        yield {"type": "confirm_again", "over_budget_by": data["over_budget_by"]}
 
 
 async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:

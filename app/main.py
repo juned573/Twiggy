@@ -5,9 +5,12 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from sqlalchemy.exc import DBAPIError
+
 from app.auth import router as auth_router
 from app.connect import router as connect_router
 from app.chat import router as chat_router
+from app.db import explain
 from app.group import router as group_router
 from app.mcp_server import mcp, mcp_app
 from app.rules import TwiggyError
@@ -37,6 +40,12 @@ def home() -> FileResponse:
 @app.exception_handler(TwiggyError)
 def explain_error(request: Request, error: TwiggyError) -> JSONResponse:
     return JSONResponse({"detail": error.message}, status_code=error.status)
+
+
+@app.exception_handler(DBAPIError)
+def explain_database_error(request: Request, error: DBAPIError) -> JSONResponse:
+    message, status = explain(error)
+    return JSONResponse({"detail": message}, status_code=status)
 
 
 # Keep this last: it receives every address not matched above, including /mcp

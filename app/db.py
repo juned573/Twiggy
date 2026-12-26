@@ -1,3 +1,4 @@
+import logging
 import os
 import ssl
 
@@ -6,9 +7,11 @@ from dotenv import load_dotenv
 from pg8000 import core
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 # pg8000 takes its SSL settings below, so drop the ones in the URL
 url = make_url(os.environ["DATABASE_URL"]).set(
@@ -45,6 +48,14 @@ engine = create_engine(
 )
 # Without expire_on_commit=False, every commit would cost an extra trip to the database
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def explain(error: DBAPIError) -> tuple[str, int]:
+    """A message and status for a database problem, without any inside details."""
+    logger.error("Database problem", exc_info=error)
+    if isinstance(error, (InterfaceError, OperationalError)):
+        return "Twiggy can't reach its database right now. Please try again", 503
+    return "Twiggy can't read that text or number. Please check it and try again", 400
 
 
 class Base(DeclarativeBase):

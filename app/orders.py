@@ -21,7 +21,7 @@ from app.models import (
 from app.rules import TwiggyError
 
 CONFIRMATION_LIFETIME = timedelta(minutes=10)
-HIGH_VALUE = 2000  # above this, the user must say yes a second time
+HIGH_VALUE = 2000  # above this, or above the budget, the user must say yes twice
 SECOND = "second-"  # marks the ID given out for that second yes
 
 # The simulator: seconds after ordering when each stage starts, latest first
@@ -74,6 +74,7 @@ class PlaceResult(BaseModel):
     placed: bool
     message: str
     confirmation_id: str | None = None  # only when a second yes is needed
+    over_budget_by: int = 0  # rupees, when that is why we ask again
     order: OrderOut | None = None
 
 
@@ -115,14 +116,23 @@ def new_confirmation(
     return confirmation
 
 
+def why_ask_again(basket: cart.CartOut) -> str:
+    """Why one yes is not enough for this cart. Empty if it is enough."""
+    reasons = []
+    if basket.over_budget:
+        over = basket.total - basket.budget
+        reasons.append(f"Rs {over} over their budget of Rs {basket.budget}")
+    if basket.total > HIGH_VALUE:
+        reasons.append(f"above Rs {HIGH_VALUE}")
+    return " and ".join(reasons)
+
+
 def preview(session: Session, user: User) -> PreviewOut:
     basket = checked_cart(session, user)
     confirmation = new_confirmation(session, user, basket)
     message = "Show this to the user and order only after they say yes."
-    if basket.over_budget:
-        message += f" Tell them it is over their budget of Rs {user.budget}."
-    if basket.total > HIGH_VALUE:
-        message += f" It is above Rs {HIGH_VALUE}, so they must confirm twice."
+    if reasons := why_ask_again(basket):
+        message += f" Tell them it is {reasons}, so they must confirm twice."
     result = PreviewOut(
         confirmation_id=confirmation.id,
         expires_at=confirmation.expires_at,
@@ -143,6 +153,7 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
         raise TwiggyError("This confirmation ID was already used", 409)
     if confirmation.expires_at < now():
         raise TwiggyError("This confirmation ID expired. Preview again", 409)
+    cart.lock(session, user)
     group = cart.open_group(session, user)
     if group:
         session.refresh(group, with_for_update=True)  # no friend can add from here on
@@ -151,13 +162,17 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
         raise TwiggyError("The cart changed after the preview. Preview again", 409)
 
     confirmation.used_at = now()
-    if basket.total > HIGH_VALUE and not confirmation.id.startswith(SECOND):
+    reasons = why_ask_again(basket)
+    if reasons and not confirmation.id.startswith(SECOND):
         second = new_confirmation(session, user, basket, SECOND)
+        question = "if they want to go over budget" if basket.over_budget else "to confirm again"
         result = PlaceResult(
             placed=False,
-            message=f"NOT ordered yet. The total is Rs {basket.total}, above "
-            f"Rs {HIGH_VALUE}. Ask the user to confirm again, then use the new ID.",
+            message=f"NOT ordered yet. The total is Rs {basket.total}, {reasons}. Ask the "
+            f"user {question}. Use the new ID only after they say yes to that. If they say "
+            "no, offer a cheaper dish or a smaller quantity.",
             confirmation_id=second.id,
+            over_budget_by=max(0, basket.total - basket.budget),
         )
         session.commit()
         return result
@@ -243,7 +258,12 @@ def find(session: Session, user: User, order_id: str, lock: bool = False) -> Ord
     return order
 
 
-def track(session: Session, user: User, order_id: str) -> OrderOut:
+def track(session: Session, user: User, order_id: str | None = None) -> OrderOut:
+    if not order_id or not order_id.strip():
+        latest = recent(session, user, limit=1)
+        if not latest:
+            raise TwiggyError("You have no orders yet", 404)
+        return latest[0]
     result = describe(session, find(session, user, order_id))
     session.commit()
     return result
@@ -264,6 +284,8 @@ def recent(session: Session, user: User, limit: int = 10) -> list[OrderOut]:
 def cancel(session: Session, user: User, order_id: str) -> OrderOut:
     order = find(session, user, order_id, lock=True)
     update_status(order)
+    if order.status == "CANCELLED":
+        raise TwiggyError("This order is already cancelled", 409)
     if order.status not in CAN_CANCEL:
         raise TwiggyError(f"Too late to cancel. The order is {order.status}", 409)
     order.status = "CANCELLED"

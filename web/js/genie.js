@@ -67,6 +67,8 @@ function offer(...buttons) {
 
 const B = {
   yes: () => ({ text: S("Yes", "हाँ", "Haan") }),
+  over: () => ({ text: S("Yes, go over budget", "हाँ, बजट से ऊपर चलेगा", "Haan, budget se upar chalega") }),
+  stay: () => ({ text: S("No, stay in my budget", "नहीं, बजट में ही रखें", "Nahi, budget mein hi rakho") }),
   notNow: () => ({ text: S("Not now", "अभी नहीं", "Abhi nahi"), action: "not-now" }),
   order: () => ({ text: S("Order now", "ऑर्डर करें", "Order karo"), action: "review" }),
   address: () => ({ text: S("Change address", "पता बदलें", "Address badlo"), action: "address" }),
@@ -206,9 +208,20 @@ const handlers = {
     say(`${previewText(preview)}\n\n${howToConfirm()}`);
   },
 
-  confirm_again() {
-    waiting = { expires: Date.now() + 10 * 60 * 1000 };
+  confirm_again({ over_budget_by: over }) {
+    waiting = { expires: Date.now() + 10 * 60 * 1000, over };
     const total = rupees(shop.cartTotal());
+    if (over) {
+      const more = rupees(over);
+      const budget = rupees(state.user.budget);
+      return say(
+        S(
+          `Nothing is ordered yet. The total is ${total}, which is ${more} over your budget of ${budget}. Do you want to go over budget?`,
+          `अभी कुछ ऑर्डर नहीं हुआ है। कुल ${total} है, यानी आपके ${budget} के बजट से ${more} ज़्यादा। क्या बजट से ऊपर चलेगा?`,
+          `Abhi kuch order nahi hua hai. Total ${total} hai, yaani aapke ${budget} ke budget se ${more} zyada. Kya budget se upar chalega?`,
+        ),
+      );
+    }
     say(
       S(
         `This order is ${total}, which is above ₹2,000. Please type yes or tap Yes once more, so I know you're sure.`,
@@ -299,6 +312,7 @@ async function send(message, action) {
 }
 
 function showButtonsAfter(seen) {
+  if (waiting?.over) return offer(B.over(), B.stay());
   if (waiting) return offer(B.yes(), B.address(), B.notNow());
   if (seen.has("order")) return; // it already offered the next step
   if (seen.has("dishes") && !shop.cartCount()) {
@@ -311,11 +325,17 @@ function showButtonsAfter(seen) {
 
 const currentFinds = () => list.shownDishes().filter(shop.canOrder);
 
+const WHERE = /^(where('?s| is) my (order|food)|track my order|(mera|meraa) (order|khana) kaha+n? (hai|h)|मेरा (ऑर्डर|खाना) कहाँ है)\s*[?!.।]*$/i;
+
 // Returns false if Genie is still answering, so the text stays in the box
 export function ask(message) {
   message = message.trim();
   if (busy || !message) return false;
   words.hear(message);
+  if (state.orders.length && WHERE.test(message)) {
+    act("where", message); // the page knows this already, so there is no need to wait
+    return true;
+  }
   say(message, "me");
   send(message);
   return true;

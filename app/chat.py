@@ -1,10 +1,10 @@
 import json
 from collections.abc import AsyncIterator
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import delete
 
 from app import genie
@@ -15,7 +15,9 @@ router = APIRouter(prefix="/api")
 
 
 class ChatMessage(BaseModel):
-    message: str = Field(min_length=1, max_length=1000)
+    message: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
     language: genie.Language = "English"
     action: Literal["preview"] | None = None  # buttons that don't need the AI
 
