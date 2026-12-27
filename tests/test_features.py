@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app import today
 from app.auth import not_shared
-from app.genie import is_almost_yes, is_yes, shorten
+from app.genie import is_almost_yes, is_yes, shorten, wants_removal
 from app.models import User
 from conftest import RICE, Refused, delete_user
 
@@ -35,6 +35,32 @@ def test_not_a_yes(message):
 def test_ok_asks_for_a_clear_yes():
     assert is_almost_yes("ok confirm")
     assert not is_almost_yes("ok show me dosa")
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["remove the pav bhaji", "a dosa instead", "something less spicy", "pav bhaji hata do", "कार्ट खाली करो"],
+)
+def test_genie_may_remove_when_asked(message):
+    assert wants_removal(message, [])
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I want something else, add chicken kathi roll", "also add a dosa", "yes",
+        "change my budget to 150", "make my budget less", "something for less than 100",
+    ],
+)
+def test_genie_may_not_remove_on_its_own(message):
+    assert not wants_removal(message, [])
+
+
+def test_a_yes_to_genies_question_may_remove():
+    asked = [{"type": "model_output", "content": [{"text": "Should I remove the pav bhaji?"}]}]
+    assert wants_removal("yes", asked)
+    assert wants_removal("the pav bhaji", asked)
+    assert not wants_removal("no, keep both", asked)
 
 
 def test_genie_forgets_old_tool_results_but_not_old_messages():
@@ -166,8 +192,36 @@ def test_claude_can_see_the_account_and_change_the_budget(customer):
     assert owner.use("add_to_cart", dish_id=RICE)["over_budget"]
     assert owner.use("change_budget", rupees=2000)["budget"] == 2000
     assert not owner.use("view_cart")["over_budget"]
-    with pytest.raises(Refused):
-        owner.use("change_budget", rupees=0)
+    for wrong in (0, 20, -300, 50000):
+        with pytest.raises(Refused):
+            owner.use("change_budget", rupees=wrong)
+    assert owner.use("get_profile")["budget"] == 2000
+
+
+def test_a_lower_budget_keeps_the_cart(customer):
+    person = customer(budget=500)
+    person.use("add_to_cart", dish_id=RICE)
+    changed = person.use("change_budget", rupees=200)
+    assert [line["dish_id"] for line in changed["cart"]["items"]] == [RICE]
+    assert "Rs 28 over" in changed["message"]
+    assert "Don't remove anything" in changed["message"]
+
+
+def test_a_second_dish_joins_the_first(customer):
+    person = customer(budget=300)
+    person.use("add_to_cart", dish_id=RICE)
+    basket = person.use("add_to_cart", dish_id=PANEER)
+    assert {line["dish_id"] for line in basket["items"]} == {RICE, PANEER}
+    assert basket["over_budget"]
+    assert "Rs 156 over" in basket["message"]
+
+
+def test_search_says_how_much_budget_is_left(customer):
+    person = customer(budget=300)
+    person.use("add_to_cart", dish_id=RICE)
+    assert "Rs 72 is left" in person.use("search_restaurants")["message"]
+    message = person.use("search_restaurants", max_price=900)["message"]
+    assert "budget is Rs 300" in message
 
 
 def test_an_ai_app_can_offer_tracking_after_an_order(customer):

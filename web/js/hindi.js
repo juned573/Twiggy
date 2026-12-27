@@ -224,7 +224,7 @@ export const PAGE = {
   "Veg and egg": "वेज और अंडा",
   Jain: "जैन",
   "Any allergies?": "कोई एलर्जी है?",
-  "Today's budget:": "आज का बजट:",
+  "Budget for one order:": "एक ऑर्डर का बजट:",
   "Show me food": "खाना दिखाइए",
   "Where should we deliver?": "खाना कहाँ पहुँचाएँ?",
   "We'll remember it for your next order.": "अगले ऑर्डर के लिए हम इसे याद रखेंगे।",

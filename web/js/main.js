@@ -142,6 +142,7 @@ const buttons = {
   swap: cart.swapTo,
   ok: cart.closeNotice,
   stay: cart.stayInBudget,
+  above: list.showAboveBudget,
 
   // group orders
   share: group.shareCart,
@@ -235,7 +236,8 @@ account.whenProfileChanges(async () => {
   $("#city").value = state.user.city;
   // After a city change, the server has emptied the cart. Checking can wait a moment.
   if ([...state.cart.keys()].some((id) => !state.dishes.has(id))) cart.clearCart();
-  cart.loadCart().then(refresh);
+  // A dish added a moment ago may still be on its way to the server
+  cart.whenSaved().then(cart.loadCart).then(refresh);
   orders.loadUsual(); // a new allergy or city can rule it out
   refresh();
   if (!$("#genie").hidden) list.showEverything();

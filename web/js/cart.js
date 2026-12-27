@@ -8,9 +8,19 @@ import * as shop from "./shop.js";
 import { bowl } from "./shop.js";
 import { quantityButtons } from "./home.js";
 
+let lastAdded = null; // the id of the newest dish
+
+// The dish to offer when the cart is over budget
+export const newestDish = () =>
+  state.cart.has(lastAdded)
+    ? state.dishes.get(lastAdded)
+    : shop.cartLines().findLast((line) => !line.friend);
+
 // Takes the cart that the server sent
 export function setCart(cart) {
   const mine = cart.items.filter((item) => !item.added_by);
+  const added = mine.find((item) => !state.cart.has(item.dish_id));
+  if (added) lastAdded = added.dish_id;
   state.cart = new Map(mine.map((item) => [item.dish_id, item.quantity]));
   state.friendItems = cart.items.filter((item) => item.added_by);
   state.sharing = cart.shared_code;
@@ -52,6 +62,7 @@ export function change(id, by, photo) {
   }
   if (by > 0 && photo) flyToCart(photo);
   const quantity = Math.min(50, Math.max(0, (state.cart.get(id) || 0) + by));
+  if (by > 0) lastAdded = id;
   if (quantity) state.cart.set(id, quantity);
   else state.cart.delete(id);
   announce("cart");
@@ -104,7 +115,8 @@ function flyToCart(photo) {
 
 // ---- the numbers in the header, and the over-budget notice
 
-let noticeClosedAt = -1; // the total when the user closed the notice
+let noticeClosedAt = ""; // the total and budget when the user closed the notice
+const nowAt = () => `${shop.cartTotal()} of ${state.user.budget}`;
 
 export function drawBadges() {
   const count = shop.cartCount();
@@ -115,21 +127,29 @@ export function drawBadges() {
   $("#tabs [data-go=cart]").textContent = cart + (count ? ` (${count})` : "");
   const names = allergens.map(words.allergenName).join(", ").toLowerCase();
   $("#mwho").textContent = $("#gwho").textContent =
-    U("Today", "आज") + ` ${rupees(budget)}` + (names ? U(`, no ${names}`, `, बिना ${names}`) : "");
+    U("Budget", "बजट") + ` ${rupees(budget)}` + (names ? U(`, no ${names}`, `, बिना ${names}`) : "");
 
   const over = total - budget;
-  if (over <= 0) noticeClosedAt = -1;
+  if (over <= 0) noticeClosedAt = "";
+  const newest = over > 0 && newestDish();
   for (const notice of $$(".over")) {
-    notice.hidden = over <= 0 || noticeClosedAt === total;
+    notice.hidden = over <= 0 || noticeClosedAt === nowAt();
     notice.querySelector("span").textContent = U(
-      `Just letting you know: you are ${rupees(over)} over today's budget of ${rupees(budget)}. I'll ask once more before you order.`,
-      `बस बता रहे हैं: आप आज के ${rupees(budget)} के बजट से ${rupees(over)} ऊपर हैं। ऑर्डर से पहले एक बार और पूछेंगे।`,
+      `Your cart is ${rupees(over)} over your budget of ${rupees(budget)}.`,
+      `आपका कार्ट ${rupees(budget)} के बजट से ${rupees(over)} ऊपर है।`,
     );
+    const remove = notice.querySelector("[data-rm]");
+    remove.hidden = !newest;
+    if (!newest) continue;
+    const food = words.dishName(foodOf(newest.name));
+    remove.dataset.rm = newest.id;
+    remove.textContent = U(`Remove ${food}`, `${food} हटाएँ`);
+    notice.querySelector(".keep").textContent = U("Keep it", "रहने दें");
   }
 }
 
 export function closeNotice() {
-  noticeClosedAt = shop.cartTotal();
+  noticeClosedAt = nowAt();
   drawBadges();
 }
 
@@ -219,8 +239,8 @@ function fullCart(lines) {
     ${
       total > budget
         ? `<p class="no">${U(
-            `This is ${rupees(total - budget)} over today's budget.`,
-            `यह आज के बजट से ${rupees(total - budget)} ज़्यादा है।`,
+            `This is ${rupees(total - budget)} over your budget.`,
+            `यह बजट से ${rupees(total - budget)} ज़्यादा है।`,
           )}</p>`
         : ""
     }

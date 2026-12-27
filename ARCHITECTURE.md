@@ -54,6 +54,9 @@ nothing depends on it:
 | Profile changed later | `cart.py`, `orders.py` | The cart is checked again at preview and at order |
 | No order without a yes | `orders.py` | `place_order` needs a confirmation id |
 | Over budget, or above Rs 2,000 | `orders.py` | The first yes only returns a new id and a question, so it takes a second one |
+| Dishes disappearing from the cart | `genie.py` | Gemini can remove a dish only if the user's own message asks for it |
+| "Under 150" forgotten in a second search | `genie.py` | The limit stays for every search in the same answer |
+| Budget lowered after "yes, go over" | `orders.py` | That second yes was for the old budget, so it stops working |
 | Two dishes added at once | `cart.py` | Changes to one cart take turns, so it can never hold two restaurants |
 | Hidden instructions | `catalogue.py` | The dataset's restaurant descriptions never reach the model |
 
@@ -76,6 +79,12 @@ goes to Gemini like any other message.
 - With a dish, taste, price or time, it searches straight away.
 - With "order me ...", it adds the best match and shows the preview. Guessing is fine at that point,
   because a preview doesn't order anything.
+
+### The budget is for the whole order
+
+Each dish can fit the budget while the cart doesn't. So with something in the cart, Genie first
+searches with the money that is left. If a dish the user named goes over it, Genie still adds it, says
+by how much, and asks. Being over budget is the user's choice, so it's a question and not a refusal.
 
 ### One restaurant per order
 

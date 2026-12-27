@@ -96,10 +96,16 @@ def checked_cart(session: Session, user: User) -> cart.CartOut:
     return basket
 
 
-def fingerprint(user: User, basket: cart.CartOut) -> str:
-    """Changes if any dish, price, quantity or the address changes."""
+def fingerprint(user: User, basket: cart.CartOut, prefix: str = "") -> str:
+    """Changes if any dish, price, quantity or the address changes.
+
+    A second yes was for "Rs 50 over budget", so there the budget counts too.
+    """
     lines = [[line.dish_id, line.price, line.quantity] for line in basket.items]
-    return hashlib.sha256(json.dumps([user.address, lines]).encode()).hexdigest()
+    facts = [user.address, lines]
+    if prefix == SECOND:
+        facts.append(user.budget)
+    return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
 
 
 def new_confirmation(
@@ -108,7 +114,7 @@ def new_confirmation(
     confirmation = Confirmation(
         id=prefix + secrets.token_urlsafe(16),
         user_id=user.id,
-        cart_hash=fingerprint(user, basket),
+        cart_hash=fingerprint(user, basket, prefix),
         total=basket.total,
         expires_at=now() + CONFIRMATION_LIFETIME,
     )
@@ -158,12 +164,13 @@ def place(session: Session, user: User, confirmation_id: str) -> PlaceResult:
     if group:
         session.refresh(group, with_for_update=True)  # no friend can add from here on
     basket = checked_cart(session, user)
-    if fingerprint(user, basket) != confirmation.cart_hash:
+    prefix = SECOND if confirmation.id.startswith(SECOND) else ""
+    if fingerprint(user, basket, prefix) != confirmation.cart_hash:
         raise TwiggyError("The cart changed after the preview. Preview again", 409)
 
     confirmation.used_at = now()
     reasons = why_ask_again(basket)
-    if reasons and not confirmation.id.startswith(SECOND):
+    if reasons and prefix != SECOND:
         second = new_confirmation(session, user, basket, SECOND)
         question = "if they want to go over budget" if basket.over_budget else "to confirm again"
         result = PlaceResult(

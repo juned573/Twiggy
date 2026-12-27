@@ -2123,8 +2123,24 @@ input[type=range] {
   animation: msg .35s;
 }
 
-.over button {
-  margin-left: auto;
+.over span {
+  flex: 1;
+}
+
+.over .chip {
+  flex: none;
+  padding: 8px 14px;
+  background: #2a1c05;
+  color: #ffe9c4;
+}
+
+.over .keep {
+  background: transparent;
+  color: inherit;
+  border: 1.5px solid #2a1c05;
+}
+
+.over button[aria-label] {
   width: 42px;
   height: 42px;
   font-size: 1.5rem;
@@ -2287,6 +2303,15 @@ input[type=range] {
   .over {
     font-size: .95rem;
     padding-left: 14px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .over span {
+    flex: 1 0 calc(100% - 60px);
+    order: -2;
+  }
+  .over button[aria-label] {
+    order: -1;
   }
 }
 @media(max-height:680px) and (min-width:700px) {

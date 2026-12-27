@@ -6,6 +6,8 @@ from app.catalogue import find_dish, travel_minutes
 from app.models import CartItem, Dish, Group, GroupItem, Restaurant, User
 from app.rules import TwiggyError, blocked_reason
 
+LOWEST_BUDGET, HIGHEST_BUDGET = 50, 20000
+
 
 class CartChange(BaseModel):
     dish_id: str
@@ -31,6 +33,7 @@ class CartOut(BaseModel):
     eta_minutes: int | None = None
     budget: int
     over_budget: bool = False
+    message: str | None = None  # what the AI should tell the user
     shared_code: str | None = None  # set while friends can add dishes
 
 
@@ -128,6 +131,13 @@ def describe(
     # A cart only ever has one restaurant, so the last one is the right one
     total = sum(line.line_total for line in lines)
     slowest = max(dish.prep_minutes for dish in dishes)
+    message = None
+    if total > user.budget:
+        message = (
+            f"The cart is Rs {total - user.budget} over the budget of Rs {user.budget}. "
+            "Tell the user, and ask if they want to remove a dish or go over budget. "
+            "Don't remove anything before they choose."
+        )
     return CartOut(
         restaurant_id=restaurant.id,
         restaurant_name=restaurant.name,
@@ -136,6 +146,7 @@ def describe(
         eta_minutes=slowest + travel_minutes(user, restaurant),
         budget=user.budget,
         over_budget=total > user.budget,
+        message=message,
         shared_code=group.code if group else None,
     )
 
@@ -171,8 +182,9 @@ def set_quantity(session: Session, user: User, change: CartChange) -> CartOut:
             _, other = find_dish(session, user, item.dish_id)
             if other.id != restaurant.id:
                 raise TwiggyError(
-                    f"Your cart has items from {other.name}. Remove them first, because "
-                    "an order can only come from one restaurant",
+                    f"Your cart has items from {other.name}, and an order can only come "
+                    "from one restaurant. Nothing was changed. Order those first, or "
+                    "remove them if you want to start a new cart",
                     409,
                 )
         if group and group.restaurant_id != restaurant.id:
@@ -193,6 +205,18 @@ def set_quantity(session: Session, user: User, change: CartChange) -> CartOut:
 
     session.commit()
     return describe(session, user, items, group)
+
+
+def change_budget(session: Session, user: User, rupees: int) -> CartOut:
+    """Saves the new budget. The dishes stay in the cart, even if it is now too expensive."""
+    if not LOWEST_BUDGET <= rupees <= HIGHEST_BUDGET:
+        raise TwiggyError(
+            f"The budget must be from Rs {LOWEST_BUDGET} to Rs {HIGHEST_BUDGET}. "
+            f"It is still Rs {user.budget}"
+        )
+    user.budget = rupees
+    session.commit()
+    return view(session, user)
 
 
 def clear(session: Session, user: User) -> None:

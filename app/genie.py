@@ -60,10 +60,21 @@ When to ask and when to act:
 
 Changing the cart:
 - One order comes from one restaurant. Follow the message in a search result about this.
-- To swap a dish, search first, then set the old one to 0 and add the new one. For
-  "something less spicy", search with only max_spice below the old dish's spice.
+- "Add", "also" or "something else" means one more dish. Everything in the cart stays.
+- Remove or swap a dish only if the user asks for it. To swap, search first, then set the
+  old one to 0 and add the new one. For "something less spicy", search with only max_spice
+  below the old dish's spice.
 - If they want two different things, like sweet and spicy, use find_both. Name a dish
   and its restaurant for each of the two.
+
+Budget:
+- The budget is for the whole order, not for each dish. By default, suggest only what fits.
+- If nothing fits, say so and ask if they want to see something above their budget.
+- If they name a dish and it takes the cart over budget, still add it. Then say by how much
+  it is over, and ask if you should remove a dish or keep everything. Don't preview yet.
+- A new budget ("my budget is 300") counts from now on, so save it with change_budget. A
+  limit for one dish ("something under 150") is only a search.
+- After change_budget, say the new budget and that the cart is unchanged. Don't preview.
 
 Ordering:
 - Call preview_order when they want to order. The app then shows the total, address and
@@ -89,6 +100,17 @@ POLITE |= set("karo kar do hai theek bhai कर दो करो".split())
 POLITE |= set("over budget se upar chalega बजट से ऊपर चलेगा".split())
 
 
+# Gemini may take dishes out of the cart only after one of these words
+REMOVE = set("remove delete drop instead replace swap switch exchange empty clear".split())
+REMOVE |= set("less fewer reduce cheaper milder without cancel change not don't dont".split())
+REMOVE |= set("hata hatao hatado hataye nikal nikalo badal badlo khali bina kam jagah".split())
+REMOVE |= set("हटा हटाओ हटाएँ हटाइए हटाएं निकाल निकालो निकालिए बदल बदलो बदलिए खाली कम बिना जगह".split())
+# Genie's own question, like "Should I remove the pav bhaji?"
+ASKED = set("remove replace swap empty hata hataun hatau nikal badal".split())
+ASKED |= set("हटा हटाऊँ हटाऊं हटाना निकाल बदल खाली".split())
+KEEP = set("no nahi nahin keep add नहीं रखो रखिए जोड़ो".split())
+
+
 def words_of(message: str) -> set[str]:
     for mark in ",.!।":
         message = message.replace(mark, " ")
@@ -103,6 +125,22 @@ def is_yes(message: str) -> bool:
 def is_almost_yes(message: str) -> bool:
     words = words_of(message)
     return bool(words & ALMOST_YES) and words <= ALMOST_YES | POLITE
+
+
+def last_words(history: list) -> str:
+    """What Genie said last."""
+    said = [step for step in history if step["type"] == "model_output"]
+    return said[-1]["content"][0]["text"] if said else ""
+
+
+def wants_removal(message: str, history: list) -> bool:
+    """Did the user ask to take something out, or say yes when Genie asked that?"""
+    words = words_of(message.lower().replace("less than", "").replace("?", " "))
+    if "budget" in words or "बजट" in words:
+        words -= {"change", "badal", "badlo", "बदल", "बदलो", "बदलिए", "kam", "कम", "less"}
+    if words & REMOVE:
+        return True
+    return bool(words_of(last_words(history).replace("?", " ")) & ASKED) and not words & KEEP
 
 
 @dataclass
@@ -197,15 +235,47 @@ def explain_missing(user_id: int, basket: cart.CartOut, arguments: dict) -> dict
         ).model_dump(mode="json")
 
 
-async def search(user_id: int, arguments: dict) -> dict:
+async def above_the_limit(user_id: int, arguments: dict) -> dict:
+    """The same search without a price limit, to say what exists above it."""
+    no_limit = {"max_price": cart.HIGHEST_BUDGET}
+    found = await run_mcp_tool(user_id, "search_restaurants", arguments | no_limit)
+    if found["restaurants"]:
+        dish = found["restaurants"][0]["dishes"][0]
+        found["message"] = (
+            f"Nothing fits the price limit, but there is food above it, like {dish['name']} "
+            f"for Rs {dish['price']}. If the user asked to add this very dish, add it. "
+            "Otherwise add nothing. Say that nothing fits, and ask if they want to see "
+            "something above their budget."
+        )
+    return found
+
+
+async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
     """Searches the cart's restaurant if there is one, else the whole city."""
     basket = await anyio.to_thread.run_sync(basket_of, user_id)
+    left = basket.budget - basket.total
     if basket.items:
         arguments = arguments | {"restaurant_id": basket.restaurant_id}
+        # First only what still fits the budget, together with the cart
+        if not swapping and 0 < left < (arguments.get("max_price") or basket.budget):
+            found = await run_mcp_tool(
+                user_id, "search_restaurants", arguments | {"max_price": left}
+            )
+            if found["restaurants"]:
+                return found
     found = await run_mcp_tool(user_id, "search_restaurants", arguments)
     if found["restaurants"]:
+        if basket.items and not swapping:
+            found["message"] += (
+                f" Each of these takes the cart over the budget of Rs {basket.budget}. "
+                "If the user asked to add this dish, add it and say by how much it is over. "
+                "Otherwise ask first if they want something above their budget."
+            )
         return found
+    above = await above_the_limit(user_id, arguments)
     if basket.items:
+        if above["restaurants"]:
+            return above
         return await anyio.to_thread.run_sync(explain_missing, user_id, basket, arguments)
 
     # Nothing matches. Give Gemini real dishes to suggest, so it doesn't invent one.
@@ -224,14 +294,36 @@ async def search(user_id: int, arguments: dict) -> dict:
             f"Nothing here matches '{wanted}'. {found['message']} First tell the user "
             f"that '{wanted}' isn't available. Then suggest one of the other dishes below."
         )
+        if above["restaurants"]:
+            dish = above["restaurants"][0]["dishes"][0]
+            found["message"] = (
+                f"'{wanted}' exists only above the price limit, like {dish['name']} for Rs "
+                f"{dish['price']}. Tell the user that. Suggest one of the dishes below, which "
+                "fit, and ask if they would rather go above their budget."
+            )
     return found
 
 
-async def run_tool(user_id: int, name: str, arguments: dict) -> tuple[bool, dict | str]:
+async def would_remove(user_id: int, name: str, arguments: dict) -> str | None:
+    """What this call would take out of the cart, or None."""
+    if name != "empty_cart" and (name != "add_to_cart" or arguments.get("quantity", 1) != 0):
+        return None
+    basket = await anyio.to_thread.run_sync(basket_of, user_id)
+    names = [
+        line.name
+        for line in basket.items
+        if name == "empty_cart" or line.dish_id == arguments.get("dish_id")
+    ]
+    return ", ".join(names) or None
+
+
+async def run_tool(
+    user_id: int, name: str, arguments: dict, swapping: bool = False
+) -> tuple[bool, dict | str]:
     """Returns (worked, result)."""
     try:
         if name == "search_restaurants":
-            return True, await search(user_id, arguments)
+            return True, await search(user_id, arguments, swapping)
         if name in genie_tools.TOOLS:
             result = await anyio.to_thread.run_sync(
                 run_own_tool, user_id, name, arguments
@@ -325,8 +417,10 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
         "system_instruction": turn.prompt,
         "tools": shared + genie_tools.DECLARATIONS,
     }
+    may_remove = wants_removal(message.split("\n[App note:")[0], turn.history)
     said = {"type": "user_input", "content": [{"type": "text", "text": message}]}
     turn.history.append(said)
+    price_limit = None
 
     for _ in range(MAX_STEPS):
         steps = []
@@ -352,10 +446,22 @@ async def ask_gemini(turn: Turn, message: str) -> AsyncIterator[dict]:
                 finished = worked
             elif name == "place_order":  # not offered, but it might still try
                 worked, data = False, "Only the app can place orders."
+            elif not may_remove and (
+                names := await would_remove(turn.user_id, name, arguments)
+            ):
+                worked, data = False, (
+                    f"{names} stays in the cart, because the user didn't ask to remove it. "
+                    "Add the new dish next to it. If that isn't possible, ask the user."
+                )
             else:
                 then_preview = arguments.pop("then_preview", False)
+                if name == "search_restaurants":
+                    # "Under 150" also counts for the next search, if Gemini forgets it
+                    price_limit = arguments.get("max_price") or price_limit
+                    if price_limit:
+                        arguments["max_price"] = price_limit
                 yield {"type": "tool", "name": name, "arguments": arguments}
-                worked, data = await run_tool(turn.user_id, name, arguments)
+                worked, data = await run_tool(turn.user_id, name, arguments, may_remove)
                 if worked and (event := what_the_page_needs(name, arguments, data)):
                     yield event
                 if worked and then_preview:

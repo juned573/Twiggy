@@ -81,6 +81,8 @@
     </header>
     <div class="over" role="status" hidden>
       <span></span>
+      <button class="chip" data-rm></button>
+      <button class="chip keep" data-ok></button>
       <button aria-label="Close notice" data-ok>×</button>
     </div>
     <div id="menu" class="glass" hidden>
@@ -210,6 +212,8 @@
     </header>
     <div class="over" role="status" hidden>
       <span></span>
+      <button class="chip" data-rm></button>
+      <button class="chip keep" data-ok></button>
       <button aria-label="Close notice" data-ok>×</button>
     </div>
     <section id="talk" class="glass">
@@ -259,7 +263,7 @@
         <div class="picks" id="allergy"></div>
       </div>
       <label class="field">
-        <span><span>Today's budget:</span> <b id="bud"></b></span>
+        <span><span>Budget for one order:</span> <b id="bud"></b></span>
         <input type="range" id="budget" min="100" max="3000" step="50" value="900">
       </label>
       <button class="cta" id="prefok" disabled>Show me food</button>

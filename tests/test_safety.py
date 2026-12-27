@@ -126,6 +126,15 @@ def test_going_over_budget_needs_its_own_yes(customer):
     assert yes["placed"]
 
 
+def test_yes_to_one_budget_is_not_a_yes_to_a_lower_one(customer):
+    person = customer(budget=400)
+    first = person.use("place_order", confirmation_id=person.preview(quantity=2))
+    assert first["over_budget_by"] == 56
+    person.use("change_budget", rupees=100)
+    with pytest.raises(Refused, match="Preview again"):
+        person.use("place_order", confirmation_id=first["confirmation_id"])
+
+
 def test_dishes_added_at_the_same_moment(customer):
     person = customer()
 

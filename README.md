@@ -102,6 +102,11 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 - Shows the cart, total and address before every order, and waits for a clear "yes".
 - Asks "Do you want to go over budget?" when the total is above your budget, and orders only after
   a second yes. The same rule covers orders above Rs 2,000, the website and other AI apps.
+- Suggests only what still fits the budget next to the cart. If nothing fits, it says so and asks if
+  you want to see something above it.
+- Never takes a dish out of the cart unless you ask. When the cart goes over budget, you choose:
+  remove a dish, keep everything, or raise the budget.
+- Changes your budget in the chat ("my budget is 300"). The cart stays as it is.
 - Understands small spelling mistakes, like "panner".
 - Remembers what you order most and offers it by name, like "Your usual from Dosa House 41?".
 - Pushes order updates into the chat.
@@ -147,6 +152,12 @@ preview, and an MCP tool call took about 0.2 seconds.
 
 **What failed and what I changed**
 
+- Found by using it, not by the evals: with pav bhaji in the cart and a budget of Rs 200, "I want
+  something else, add chicken kathi roll" made Gemini remove the pav bhaji to stay in budget. Now
+  `genie.py` refuses to remove a dish unless the user's own words ask for it.
+- "A dessert under 150" in Hyderabad, in the full run after that change (39 of 40): no dessert fits,
+  so Gemini searched again without the limit and showed dearer dishes. Now the code keeps the limit
+  for every search in the same answer. That one passes again.
 - "Order from Spice House 7": that restaurant doesn't exist. Genie said so and stopped. Now, when a
   search finds nothing, the app looks for the closest real dishes and gives them to Genie.
 - "Chicken biryani for two": Genie often added one plate. Now the prompt and the tool both explain how

@@ -83,7 +83,11 @@ export function timeFor(lines) {
 // Matching dishes from the same restaurant that are not in the cart yet
 export function matches(dish, { fill = false } = {}) {
   const have = new Set(cartLines().map((line) => foodOf(line.name)));
-  const menu = safeMenu(dish.restaurant).sort(byRating);
+  // Only what still fits the budget. With nothing in the cart yet, the dish itself counts.
+  const left = cartCount() ? budgetLeft() : state.user.budget - dish.price;
+  const menu = safeMenu(dish.restaurant)
+    .filter((other) => other.price <= left)
+    .sort(byRating);
   const foods = goesWith(foodOf(dish.name));
   if (fill) foods.push(...foodsIn(menu));
   return [...new Set(foods)]

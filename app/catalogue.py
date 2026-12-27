@@ -275,9 +275,21 @@ def with_both(
             if not dish.blocked_reason and dish.price <= user.budget
         ]
         wanted = [
-            [dish for dish in allowed if is_like(dish, restaurant, craving)][:2]
+            [dish for dish in allowed if is_like(dish, restaurant, craving)]
             for craving in (first, second)
         ]
+        # Each dish fits the budget, but the two together should fit it as well
+        pairs = [
+            (one, two)
+            for one in wanted[0]
+            for two in wanted[1]
+            if one.id != two.id and one.price + two.price <= user.budget
+        ]
+        if pairs:
+            pair = max(pairs, key=lambda pair: pair[0].rating + pair[1].rating)
+            wanted = [[dish] for dish in pair]
+        else:
+            wanted = [dishes[:2] for dishes in wanted]
         restaurant.dishes = wanted[0] + [d for d in wanted[1] if d not in wanted[0]]
         if all(wanted):
             both.append(restaurant)

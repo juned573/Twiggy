@@ -49,8 +49,9 @@ DECLARATIONS = [
     ),
     declare(
         "change_budget",
-        "Change the user's budget, when they ask for it.",
-        rupees={"type": "integer", "minimum": 50, "maximum": 20000},
+        "Change the user's budget, when they ask for it. If they give no amount, ask for it "
+        "first. The cart stays as it is.",
+        rupees={"type": "integer", "minimum": cart.LOWEST_BUDGET, "maximum": cart.HIGHEST_BUDGET},
     ),
     declare(
         "open_form",
@@ -117,9 +118,13 @@ def my_usual(session: Session, user: User) -> orders.UsualOut:
 
 
 def change_budget(session: Session, user: User, rupees: int) -> dict:
-    user.budget = min(20000, max(50, int(rupees)))
-    session.commit()
-    return {"budget": user.budget}
+    basket = cart.change_budget(session, user, int(rupees))
+    return {
+        "budget": basket.budget,
+        "cart_total": basket.total,
+        "message": "Tell the user the new budget and that their cart is unchanged. "
+        + (basket.message or "Don't show a preview unless they asked to order."),
+    }
 
 
 def open_form(session: Session, user: User, form: str) -> dict:
@@ -183,7 +188,11 @@ def situation(session: Session, user: User) -> str:
     basket = cart.view(session, user)
     if basket.items:
         lines = ", ".join(f"{i.quantity} {i.name} ({i.dish_id})" for i in basket.items)
-        facts = [f"Cart: {lines} from {basket.restaurant_name}, Rs {basket.total}"]
+        left = basket.budget - basket.total
+        facts = [
+            f"Cart: {lines} from {basket.restaurant_name}, Rs {basket.total}, "
+            + (f"Rs {left} of the budget left" if left >= 0 else f"Rs {-left} over budget")
+        ]
     else:
         facts = ["The cart is empty"]
     latest = orders.recent(session, user, limit=1)

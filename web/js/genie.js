@@ -7,7 +7,7 @@ import { S, U, chatLanguage, dishName, foodOf, language, listOf } from "./words.
 import * as shop from "./shop.js";
 import * as cart from "./cart.js";
 import * as orders from "./orders.js";
-import { openAddress, openChoices } from "./account.js";
+import { openAddress, openChoices, saveProfile } from "./account.js";
 import { openMenu } from "./menu.js";
 import { addListenButton, endAnswer, hush, speak, startVoice } from "./voice.js";
 import * as list from "./sidelist.js";
@@ -68,6 +68,15 @@ function offer(...buttons) {
 const B = {
   yes: () => ({ text: S("Yes", "हाँ", "Haan") }),
   over: () => ({ text: S("Yes, go over budget", "हाँ, बजट से ऊपर चलेगा", "Haan, budget se upar chalega") }),
+  remove: (dish) => {
+    const food = foodName(foodOf(dish.name));
+    return { text: S(`Remove ${food}`, `${food} हटाएँ`, `${food} hatao`), action: `remove ${dish.id}` };
+  },
+  keep: () => ({ text: S("Keep everything", "सब रहने दें", "Sab rehne do"), action: "keep" }),
+  raise: (amount) => ({
+    text: S(`Raise my budget to ${rupees(amount)}`, `बजट ${rupees(amount)} करें`, `Budget ${rupees(amount)} karo`),
+    action: `budget ${amount}`,
+  }),
   stay: () => ({ text: S("No, stay in my budget", "नहीं, बजट में ही रखें", "Nahi, budget mein hi rakho") }),
   notNow: () => ({ text: S("Not now", "अभी नहीं", "Abhi nahi"), action: "not-now" }),
   order: () => ({ text: S("Order now", "ऑर्डर करें", "Order karo"), action: "review" }),
@@ -90,9 +99,17 @@ const B = {
   find: (food) => ({ text: S(`Find ${food}`, `${food} ढूँढें`, `${food} dhundho`), action: `find ${food}` }),
 };
 
+let keptAt = ""; // the total and budget when the user said to keep everything, to ask only once
+const nowAt = () => `${shop.cartTotal()} of ${state.user.budget}`;
+
 function offerIdeas() {
   const [latest] = state.orders;
   if (shop.cartCount()) {
+    const total = shop.cartTotal();
+    if (total > state.user.budget && keptAt !== nowAt()) {
+      const newest = cart.newestDish();
+      return offer(newest && B.remove(newest), B.keep(), total <= 20000 && B.raise(total));
+    }
     const place = shop.cartRestaurant();
     const [match] = shop.matches(shop.cartLines().at(-1), { fill: true });
     return offer(B.order(), match && B.add(match), B.menu(place));
@@ -150,7 +167,7 @@ function describeStep({ name: tool, arguments: args }) {
     track_order: "Checking your order",
     cancel_order: "Cancelling your order",
     my_usual: "Looking at your past orders",
-    change_budget: `Setting today's budget to ₹${args.rupees}`,
+    change_budget: `Setting your budget to ₹${args.rupees}`,
     open_form: "Opening the form",
   };
   return steps[tool] || tool;
@@ -174,10 +191,14 @@ const handlers = {
     $("#log").scrollTop = $("#log").scrollHeight;
   },
 
-  dishes({ ids }) {
+  dishes({ ids, search }) {
     const dishes = [...new Set(ids)].map((id) => state.dishes.get(id)).filter(Boolean);
     dishes.sort(shop.byRating);
     list.showDishes(dishes, U("What Genie found", "जिनी ने यह ढूँढा"));
+    // The user asked for these, so don't hide them
+    const left = shop.budgetLeft();
+    const allAbove = dishes.every((dish) => dish.price > left);
+    if (search?.max_price > left || (search?.text && allAbove)) list.showAboveBudget();
   },
 
   menu: ({ restaurant_id: id }) => list.showMenuOf(state.restaurants.get(id)),
@@ -269,15 +290,16 @@ function previewText({ cart: basket, address }) {
     .map((item) => `${item.quantity} ${dishName(item.name, language.chat)}`)
     .join(", ");
   const total = rupees(basket.total);
+  const over = basket.total - basket.budget;
   const time = shop.timeFor(shop.cartLines());
   const place = basket.restaurant_name;
   const same = state.orders.length
     ? S(" Same address as before?", " क्या पता वही रखें?", " Wahi address rakhein?")
     : "";
   return S(
-    `${items} from ${place}. Total ${total}.\nReaches you in about ${time.total} minutes: ${time.cook} to cook, ${time.travel} to deliver.\nDelivering to ${address}.${same}`,
-    `${place} से ${items}। कुल ${total}।\nकरीब ${time.total} मिनट में पहुँचेगा: बनने में ${time.cook}, पहुँचने में ${time.travel}।\nपता: ${address}।${same}`,
-    `${place} se ${items}. Total ${total}.\nKareeb ${time.total} minute mein pahunchega: banne mein ${time.cook}, delivery mein ${time.travel}.\nAddress: ${address}.${same}`,
+    `${items} from ${place}. Total ${total}${over > 0 ? `, which is ${rupees(over)} over your budget` : ""}.\nReaches you in about ${time.total} minutes: ${time.cook} to cook, ${time.travel} to deliver.\nDelivering to ${address}.${same}`,
+    `${place} से ${items}। कुल ${total}${over > 0 ? `, यानी बजट से ${rupees(over)} ज़्यादा` : ""}।\nकरीब ${time.total} मिनट में पहुँचेगा: बनने में ${time.cook}, पहुँचने में ${time.travel}।\nपता: ${address}।${same}`,
+    `${place} se ${items}. Total ${total}${over > 0 ? `, yaani budget se ${rupees(over)} zyada` : ""}.\nKareeb ${time.total} minute mein pahunchega: banne mein ${time.cook}, delivery mein ${time.travel}.\nAddress: ${address}.${same}`,
   );
 }
 
@@ -327,6 +349,7 @@ function showButtonsAfter(seen) {
 
 const currentFinds = () => list.shownDishes().filter(shop.canOrder);
 
+let offeredRemoval = null; // the page asked "Should I remove ...?" about this dish
 let offeredUsual = false; // the greeting asked "Your usual from ...?"
 const SIMPLE_YES = /^(yes|yeah|yep|sure|ok|okay|haa?n?|ji|हाँ|हां|जी)( (please|ji|जी))?\s*[!.।]*$/i;
 const WHERE = /^(where('?s| is) my (order|food)|track my order|(mera|meraa) (order|khana) kaha+n? (hai|h)|मेरा (ऑर्डर|खाना) कहाँ है)\s*[?!.।]*$/i;
@@ -341,6 +364,13 @@ export function ask(message) {
     message = B.usual(state.usual).text;
   }
   offeredUsual = false;
+  if (message === B.stay().text) keptAt = ""; // so the remove button comes back
+  const removal = offeredRemoval;
+  offeredRemoval = null;
+  if (state.cart.has(removal) && SIMPLE_YES.test(message)) {
+    act(`remove ${removal}`, message);
+    return true;
+  }
   if (state.orders.length && WHERE.test(message)) {
     act("where", message); // the page knows this already, so there is no need to wait
     return true;
@@ -395,8 +425,16 @@ export function dishAdded({ dish, quantity }) {
   const [other] = shop.matches(dish, { fill: true });
   const total = rupees(shop.cartTotal());
   const place = dish.restaurant.name;
+  const over = shop.cartTotal() - state.user.budget;
   let question = S("Shall I order it?", "क्या ऑर्डर कर दूँ?", "Order kar doon?");
-  if (other && shop.cartCount() > 2) {
+  offeredRemoval = over > 0 ? dish.id : null;
+  if (over > 0) {
+    question = S(
+      `That's ${rupees(over)} over your budget of ${rupees(state.user.budget)}. Should I remove ${name(dish)}, or keep everything?`,
+      `यह ${rupees(state.user.budget)} के बजट से ${rupees(over)} ज़्यादा है। ${name(dish)} हटा दूँ, या सब रहने दूँ?`,
+      `Yeh ${rupees(state.user.budget)} ke budget se ${rupees(over)} zyada hai. ${name(dish)} hata doon, ya sab rehne doon?`,
+    );
+  } else if (other && shop.cartCount() > 2) {
     question = S("Would you like anything else, or shall I order?", "और कुछ चाहिए, या ऑर्डर कर दूँ?", "Aur kuch chahiye, ya order kar doon?");
   } else if (match) {
     const price = rupees(match.price);
@@ -440,7 +478,9 @@ export function otherRestaurant({ dish, from }) {
 
 export function cartChanged() {
   waiting = null; // the server refuses the old preview too
-  if (onScreen()) list.drawList();
+  if (!onScreen()) return;
+  list.drawList();
+  if (!busy && $("#log").children.length) offerIdeas();
 }
 
 export function cartEmptied() {
@@ -549,6 +589,47 @@ const actions = {
   more: showMoreFood,
   add: (id) => cart.change(id, 1),
   swap: (id) => cart.swapTo(id),
+  remove(id) {
+    const food = name(state.dishes.get(id));
+    cart.remove(id);
+    if (!shop.cartCount()) return; // the page has said that the cart is empty
+    const total = rupees(shop.cartTotal());
+    say(
+      S(
+        `I removed ${food}. Your total is ${total} now.`,
+        `${food} हटा दिया। अब कुल ${total} है।`,
+        `${food} hata diya. Ab total ${total} hai.`,
+      ),
+    );
+    offerIdeas();
+  },
+  keep() {
+    keptAt = nowAt();
+    cart.closeNotice();
+    say(
+      S(
+        "Okay, everything stays in your cart. I'll ask once more before you order.",
+        "ठीक है, सब कार्ट में रहेगा। ऑर्डर से पहले एक बार और पूछूँगा।",
+        "Theek hai, sab cart mein rahega. Order se pehle ek baar aur poochhunga.",
+      ),
+    );
+    offerIdeas();
+  },
+  async budget(amount) {
+    try {
+      await saveProfile({ budget: Number(amount) });
+    } catch {
+      return handlers.error({});
+    }
+    say(
+      S(
+        `Your budget is ${rupees(amount)} now. Your cart is unchanged.`,
+        `आपका बजट अब ${rupees(amount)} है। कार्ट वैसा ही है।`,
+        `Aapka budget ab ${rupees(amount)} hai. Cart waisa hi hai.`,
+      ),
+    );
+    offerIdeas();
+  },
   menu: (id) => openMenu(id),
   map: () => document.dispatchEvent(new CustomEvent("go", { detail: "orders" })),
   find(food) {
@@ -584,6 +665,7 @@ const actions = {
 export function act(command, label) {
   if (busy) return;
   const [action, ...rest] = command.split(" ");
+  offeredRemoval = null;
   if (action !== "find" && label) say(label, "me");
   actions[action](rest.join(" "));
 }

@@ -196,11 +196,12 @@ export async function logOut() {
   location.reload();
 }
 
-// ---- food choices: diet, allergies and today's budget
+// ---- food choices: diet, allergies and the budget
 
 let diet = null;
 let allergens = null; // null means the user has not answered yet
 let afterChoices = null;
+let budget = 900; // the slider moves in steps of 50, so it can't show a budget like 272
 
 export const loadProfile = () => api("GET", "/profile");
 
@@ -220,7 +221,8 @@ export function openChoices(then = null) {
   const known = state.user.choices_made;
   diet = known ? state.user.diet : null;
   allergens = known ? [...state.user.allergens] : null;
-  $("#budget").value = known ? state.user.budget : 900;
+  budget = known ? state.user.budget : 900;
+  $("#budget").value = budget;
   drawChoices();
   if (!$("#prefs").open) $("#prefs").showModal();
 }
@@ -240,7 +242,7 @@ export function drawChoices() {
     const chosen = key === "none" ? allergens?.length === 0 : allergens?.includes(key);
     button.setAttribute("aria-pressed", Boolean(chosen));
   }
-  $("#bud").textContent = rupees(Number($("#budget").value));
+  $("#bud").textContent = rupees(budget);
   $("#prefok").disabled = !diet || !allergens;
 }
 
@@ -297,7 +299,7 @@ export function showProfile() {
     [U("Address", "पता"), user.address || U("Asked when you order", "ऑर्डर करते समय पूछेंगे")],
     [U("I eat", "मैं खाता/खाती हूँ"), diets[user.diet]],
     [U("Allergies", "एलर्जी"), user.allergens.map(words.allergenName).join(", ") || U("None", "कोई नहीं")],
-    [U("Today's budget", "आज का बजट"), rupees(user.budget)],
+    [U("Budget for one order", "एक ऑर्डर का बजट"), rupees(user.budget)],
     [U("Orders", "ऑर्डर"), orders.length],
   ];
   showInfo(
@@ -318,7 +320,10 @@ export function startAccount() {
     showAuthForm(false, true);
     $("#uname").focus();
   };
-  $("#budget").oninput = () => ($("#bud").textContent = rupees(Number($("#budget").value)));
+  $("#budget").oninput = () => {
+    budget = Number($("#budget").value);
+    $("#bud").textContent = rupees(budget);
+  };
   $("#aform").onsubmit = submitAddress;
   $("#address").addEventListener("close", () => {
     if (!afterAddress) return;
@@ -333,7 +338,7 @@ export function startAccount() {
     event.preventDefault();
     $("#prefok").disabled = true;
     try {
-      await saveProfile({ diet, allergens, budget: Number($("#budget").value) });
+      await saveProfile({ diet, allergens, budget });
       $("#prefs").close();
       afterChoices?.();
     } finally {

@@ -9,11 +9,13 @@ import { quantityButtons, vegMark } from "./home.js";
 import { billRows, isLive } from "./orders.js";
 
 let shown = { dishes: [], title: "", from: null }; // from: the restaurant, for a menu
+let aboveBudget = false; // the user pressed "show dishes above my budget"
 const opened = new Set(); // foods where the user pressed "more choices"
 
 export function showDishes(dishes, title, from = null) {
   shown = { dishes, title, from };
   opened.clear();
+  aboveBudget = false;
   drawList();
   $("#rows").scrollTop = 0;
 }
@@ -25,13 +27,18 @@ export const showMenuOf = (place) =>
     place,
   );
 export const showEverything = () =>
-  showDishes(shop.inBudget().sort(shop.byRating), U("Everything that fits", "आपके लिए सब कुछ"));
+  showDishes(shop.dishes().filter(shop.canOrder).sort(shop.byRating), U("Everything that fits", "आपके लिए सब कुछ"));
 export const showingMenuOf = (place) => shown.from === place;
 export const shownDishes = () => shown.dishes;
 export const nothingShown = () => !shown.dishes.length;
 
 export function showMore(food) {
   opened.add(food);
+  drawList();
+}
+
+export function showAboveBudget() {
+  aboveBudget = true;
   drawList();
 }
 
@@ -53,16 +60,19 @@ function row(dish) {
 export function drawList() {
   const lines = shop.cartLines();
   const from = shop.cartRestaurant();
-  const list = shown.dishes.filter(
+  const left = shop.budgetLeft();
+  const all = shown.dishes.filter(
     (dish) => !state.cart.has(dish.id) && (!from || dish.restaurant === from),
   );
+  // Only what still fits the budget, until the user asks for more
+  const list = aboveBudget ? all : all.filter((dish) => dish.price <= left);
+  const above = all.length - list.length;
   const groups = shop.groupByFood(list);
-  const left = shop.budgetLeft();
   $("#mt").textContent = shown.title;
   $("#ms").textContent = from
     ? U(
-        `Add as many as you like. ${rupees(Math.abs(left))} ${left < 0 ? "over" : "left in"} today's budget`,
-        `जितनी चाहें उतनी डिश जोड़िए। आज के बजट ${left < 0 ? `से ${rupees(-left)} ज़्यादा` : `में ${rupees(left)} बचे`}`,
+        `Add as many as you like. ${rupees(Math.abs(left))} ${left < 0 ? "over" : "left in"} your budget`,
+        `जितनी चाहें उतनी डिश जोड़िए। बजट ${left < 0 ? `से ${rupees(-left)} ज़्यादा` : `में ${rupees(left)} बचे`}`,
       )
     : U(
         `${list.length} dish${list.length === 1 ? "" : "es"} of ${groups.size} kind${groups.size === 1 ? "" : "s"}`,
@@ -87,8 +97,14 @@ export function drawList() {
       : "";
     return visible.map(row).join("") + more;
   });
+  const showAbove = above
+    ? `<li class="note"><button class="back" data-above>${U(
+        `Show ${above} dish${above === 1 ? "" : "es"} above your budget`,
+        `बजट से ऊपर की ${above} डिश दिखाएँ`,
+      )}</button></li>`
+    : "";
   const scroll = $("#rows").scrollTop;
-  $("#rows").innerHTML = oneRestaurant + lines.map(row).join("") + rows.join("");
+  $("#rows").innerHTML = oneRestaurant + lines.map(row).join("") + rows.join("") + showAbove;
   $("#rows").scrollTop = scroll;
 
   drawMenuButton(from);
@@ -156,8 +172,8 @@ function thaliBill(lines) {
     <div class="money"><i style="width:${Math.min(100, (total / budget) * 100)}%"></i></div>
     <p class="soft">${
       left >= 0
-        ? U(`${rupees(left)} left of today's ${rupees(budget)}`, `आज के ${rupees(budget)} में से ${rupees(left)} बचे`)
-        : U(`${rupees(-left)} over today's ${rupees(budget)}`, `आज के ${rupees(budget)} से ${rupees(-left)} ज़्यादा`)
+        ? U(`${rupees(left)} left of your ${rupees(budget)}`, `${rupees(budget)} में से ${rupees(left)} बचे`)
+        : U(`${rupees(-left)} over your ${rupees(budget)}`, `${rupees(budget)} से ${rupees(-left)} ज़्यादा`)
     }</p>
     <button class="cta" data-do="review">${U(`Order for ${rupees(total)}`, `${rupees(total)} का ऑर्डर करें`)}</button>`;
 }
