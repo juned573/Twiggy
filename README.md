@@ -212,17 +212,10 @@ also a `Dockerfile` for other hosts, but I haven't built it yet.
 
 ## AI usage log
 
-The brief allows AI tools, and I used Claude Code (Anthropic) through the whole project.
-
-| Part | How AI was used |
-|---|---|
-| Database, login, carts, orders, MCP server | Claude wrote the code step by step. I added each file, ran it and asked about each part |
-| Website, Genie, evals, bonus features | Claude wrote the code. I decided how it should look and behave, tried it and reported problems |
-| Tests, README, ARCHITECTURE.md | Claude wrote them and ran the checks |
-| Genie's answers in the app | Google Gemini 3.5 and 3.1 Flash-Lite, on the free plan |
-
-My decisions include the 90 second cancel window, the 10 minute confirmation, asking which second
-restaurant to order from later, the Hindi website, and Genie's place on the page.
+I decided how Twiggy should behave, for example the 90 second cancel window, the 10 minute
+confirmation and what happens when a cart goes over budget. I also set up the database and the
+deployment, tried the app like a user and reported what needed fixing. I used Claude Code to write
+most of the code, tests and docs. Genie's answers in the app come from Google Gemini.
 
 ## Known limits
 
