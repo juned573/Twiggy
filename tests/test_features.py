@@ -1,5 +1,6 @@
 """Tests for accounts, Genie's rules in code, group orders and suggestions."""
 
+import asyncio
 import secrets
 
 import pytest
@@ -8,7 +9,7 @@ from fastapi import HTTPException
 from app import today
 from app.auth import not_shared
 from app.db import SessionLocal
-from app.genie import is_almost_yes, is_yes, shorten, wants_removal
+from app.genie import is_almost_yes, is_yes, search, shorten, wants_removal
 from app.genie_tools import add_allergies, find_both
 from app.models import User
 from app.rules import TwiggyError
@@ -232,6 +233,18 @@ def test_search_gives_the_allergy_as_the_reason(customer):
     assert any("dairy" in why for why in found["left_out"])
     found = customer().use("search_restaurants", text="paneer", avoid_allergens=["dairy"])
     assert any("dairy" in why for why in found["left_out"])
+
+
+@pytest.mark.parametrize("budget", [200, 500])
+def test_genie_gives_the_allergy_also_for_food_above_the_budget(customer, budget):
+    # All Chinese dishes in Bengaluru list soy, and the cheapest costs Rs 228
+    person = customer(diet="nonveg", allergens=["soy"], city="Bengaluru", budget=budget)
+    with SessionLocal() as session:
+        user_id = get_user_by_token(session, person.token).id
+    for _ in range(2):  # with an empty cart, then with a dish from another restaurant
+        found = asyncio.run(search(user_id, {"cuisine": "Chinese"}))
+        assert "allergen: soy" in found["message"]
+        person.use("add_to_cart", dish_id="D1511")
 
 
 def test_genie_says_which_food_does_not_exist(customer):

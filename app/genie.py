@@ -287,15 +287,19 @@ async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
             )
         return found
     above = await above_the_limit(user_id, arguments)
-    why = "; ".join(found["left_out"])
+    # Dishes above the limit can be left out for an allergy too
+    why = "; ".join(found["left_out"] or (not above["restaurants"] and above["left_out"]) or [])
     if basket.items and above["restaurants"]:
         return above
     if basket.items and not why:
         whole_city = {k: v for k, v in arguments.items() if k != "restaurant_id"}
         elsewhere = await run_mcp_tool(user_id, "search_restaurants", whole_city)
-        why = "; ".join(elsewhere["left_out"])
         if elsewhere["restaurants"]:
             return await anyio.to_thread.run_sync(explain_missing, user_id, basket, arguments)
+        dearer = await above_the_limit(user_id, whole_city)
+        why = "; ".join(
+            elsewhere["left_out"] or (not dearer["restaurants"] and dearer["left_out"]) or []
+        )
 
     # Nothing matches. Give Gemini real dishes to suggest, so it doesn't invent one.
     wanted = arguments.get("text") or arguments.get("cuisine")
