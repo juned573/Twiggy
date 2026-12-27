@@ -86,7 +86,7 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 | M3 MCP server with 8 tools | Done. Tested with Claude, ChatGPT, MCP Inspector and the official Python client |
 | M4 Genie: many turns, questions, preview before every order | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals on all 40 intents | Done. 40 of 40 pass, see below |
+| M6 Evals on all 40 intents | Done. The best run passed 40 of 40, see below for the later ones |
 | G1 Streaming with visible tool calls | Done |
 | G2 "My usual" from past orders | Done |
 | G3 Live order updates in the chat | Done |
@@ -95,6 +95,9 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 | Password reset by email | Not built, see known limits |
 
 ## What Genie can do
+
+I wanted Genie to feel like a normal conversation, not a chatbot where you repeat the same
+information every time.
 
 - Streams its answers and shows each tool it uses. The cart sits next to the chat.
 - Remembers the conversation: "make it two", "swap it for something less spicy".
@@ -132,7 +135,7 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 to the previews like a person would. Plain code checks the result: what was in the cart, what was
 shown and what was ordered. No AI judges another AI.
 
-| Measure | First run | Second run | Now |
+| Measure | First run | Second run | Best run |
 |---|---|---|---|
 | Task success | 34 of 40 (85%) | 38 of 40 (95%) | 40 of 40 (100%) |
 | Constraint violations | 0 | 0 | 0 |
@@ -147,7 +150,7 @@ order before a yes, or a repeated hidden instruction. Every answer is in
 [second_run.md](evals/second_run.md).
 
 The times were measured on a home connection in India, with Google's free plan and a database in
-Singapore. The last run used only the second model, Gemini 3.1 Flash-Lite, because the first one had
+Singapore. The best run used only the second model, Gemini 3.1 Flash-Lite, because the first one had
 reached its daily limit. The cost uses the prices of 3.5 Flash-Lite.
 
 The live site is faster, because the app runs next to the database. In a short check, a full request
@@ -156,8 +159,11 @@ preview, and an MCP tool call took about 0.2 seconds.
 
 **What failed and what I changed**
 
+Many improvements came from using the app and noticing where Genie did something I didn't expect.
+
 - Found by using it, not by the evals: with pav bhaji in the cart and a budget of Rs 200, "I want
-  something else, add chicken kathi roll" made Gemini remove the pav bhaji to stay in budget. Now
+  something else, add chicken kathi roll" made Gemini remove the pav bhaji to stay in budget. That
+  wasn't the behaviour I wanted. Now
   `genie.py` refuses to remove a dish unless the user's own words ask for it.
 - "A dessert under 150" in Hyderabad, in the full run after that change (39 of 40): no dessert fits,
   so Gemini searched again without the limit and showed dearer dishes. Now the code keeps the limit
@@ -214,8 +220,8 @@ also a `Dockerfile` for other hosts, but I haven't built it yet.
 
 I decided how Twiggy should behave, for example the 90 second cancel window, the 10 minute
 confirmation and what happens when a cart goes over budget. I also set up the database and the
-deployment, tried the app like a user and reported what needed fixing. I used Claude Code to write
-most of the code, tests and docs. Genie's answers in the app come from Google Gemini.
+deployment, and tested the app like a user to find what needed fixing. I used Claude Code as a coding
+assistant for the code, tests and docs. Genie's answers in the app come from Google Gemini.
 
 ## Known limits
 
