@@ -219,7 +219,7 @@ const bill = (order, address) => `
     <div style="margin-top:12px">${billRows(order.items)}
       <div class="row sum"><span>${U("Total", "कुल")}</span><b>${rupees(order.total)}</b></div></div>
     <p class="no" id="void" hidden>${U("Cancelled. Nothing to pay.", "कैंसल। कुछ नहीं देना है।")}</p>
-    <p class="soft" style="margin:12px 0">${U("Delivering to", "पता:")} ${address}</p>
+    <p style="margin:12px 0"><b>${U("Delivery address", "डिलीवरी का पता")}</b><br><span class="soft">${address}</span></p>
     <button class="plain" id="print">${U("Print bill", "बिल प्रिंट करें")}</button>
   </div>`;
 

@@ -134,6 +134,9 @@ function drawMenuButton(place) {
     <div><b>${rupees(shop.cartTotal())}</b><br><span class="soft">${
       left >= 0 ? rupees(left) + U(" left", " बचे") : rupees(-left) + U(" over", " ज़्यादा")
     }</span></div>
+    <button class="plain" data-share>${
+      state.sharing ? U("Copy link", "लिंक कॉपी करें") : U("Share", "शेयर करें")
+    }</button>
     <button class="cta" data-do="review">${U("Order", "ऑर्डर करें")}</button>`;
 }
 
@@ -183,7 +186,10 @@ function thaliBill(lines) {
         ? U(`${rupees(left)} left of your ${rupees(budget)}`, `${rupees(budget)} में से ${rupees(left)} बचे`)
         : U(`${rupees(-left)} over your ${rupees(budget)}`, `${rupees(budget)} से ${rupees(-left)} ज़्यादा`)
     }</p>
-    <button class="cta" data-do="review">${U(`Order for ${rupees(total)}`, `${rupees(total)} का ऑर्डर करें`)}</button>`;
+    <button class="cta" data-do="review">${U(`Order for ${rupees(total)}`, `${rupees(total)} का ऑर्डर करें`)}</button>
+    <button class="plain" data-share>${
+      state.sharing ? U("Copy friends' link", "दोस्तों का लिंक कॉपी करें") : U("Order with friends", "दोस्तों के साथ मँगाएँ")
+    }</button>`;
 }
 
 // ---- the photo that follows the pointer
