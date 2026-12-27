@@ -25,6 +25,11 @@ class CartLine(BaseModel):
     added_by_id: int | None = Field(None, exclude=True)
 
 
+class FriendOut(BaseModel):
+    name: str
+    done: bool  # pressed "I'm done"
+
+
 class CartOut(BaseModel):
     restaurant_id: str | None = None
     restaurant_name: str | None = None
@@ -35,6 +40,7 @@ class CartOut(BaseModel):
     over_budget: bool = False
     message: str | None = None  # what the AI should tell the user
     shared_code: str | None = None  # set while friends can add dishes
+    friends: list[FriendOut] = []  # everyone who added something
 
 
 def why_not(
@@ -53,6 +59,10 @@ def why_not(
 
 
 # ---- group orders: dishes that friends added through a shared link
+
+
+def first_name(user: User) -> str:
+    return user.name.split(" ")[0] or "Friend"
 
 
 def open_group(session: Session, owner: User) -> Group | None:
@@ -124,13 +134,15 @@ def describe(
                 quantity=item.quantity,
                 line_total=dish.price * item.quantity,
                 problem=why_not(friend, dish, restaurant, deliver_to=user),
-                added_by=friend.name.split(" ")[0] or "Friend",
+                added_by=first_name(friend),
                 added_by_id=friend.id,
             )
         )
     # A cart only ever has one restaurant, so the last one is the right one
     total = sum(line.line_total for line in lines)
     slowest = max(dish.prep_minutes for dish in dishes)
+    done = (group.done or []) if group else []
+    friends = {friend.id: friend for *_, friend in from_friends}
     message = None
     if total > user.budget:
         message = (
@@ -148,6 +160,10 @@ def describe(
         over_budget=total > user.budget,
         message=message,
         shared_code=group.code if group else None,
+        friends=[
+            FriendOut(name=first_name(friend), done=friend.id in done)
+            for friend in friends.values()
+        ],
     )
 
 

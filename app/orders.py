@@ -4,7 +4,7 @@ import secrets
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,8 @@ from app.catalogue import find_dish
 from app.models import (
     CartItem,
     Confirmation,
+    Group,
+    GroupItem,
     Order,
     OrderItem,
     Restaurant,
@@ -56,6 +58,15 @@ class OrderLine(BaseModel):
     quantity: int
 
 
+class PersonOut(BaseModel):
+    """One person's part of a group order."""
+
+    name: str
+    items: list[OrderLine]
+    total: int
+    user_id: int = Field(exclude=True)
+
+
 class OrderOut(BaseModel):
     id: str
     status: str
@@ -68,6 +79,7 @@ class OrderOut(BaseModel):
     can_cancel: bool
     seconds_to_cancel: int
     age_seconds: int
+    people: list[PersonOut] = []  # who ordered what, only in a group order
 
 
 class PlaceResult(BaseModel):
@@ -229,24 +241,52 @@ def update_status(order: Order) -> None:
         order.status = next((name for name, start in STAGES if age >= start), "PLACED")
 
 
+def split(session: Session, order: Order, items: list[OrderLine]) -> list[PersonOut]:
+    """The bill for each person. What no friend added belongs to the owner."""
+    from_friends = session.execute(
+        select(GroupItem, User)
+        .join(Group, GroupItem.code == Group.code)
+        .join(User, GroupItem.user_id == User.id)
+        .where(Group.order_id == order.id)
+        .order_by(User.id, GroupItem.dish_id)
+    ).all()
+    if not from_friends:
+        return []
+    dishes = {item.dish_id: item for item in items}
+    rest = {item.dish_id: item.quantity for item in items}
+    parts = {}
+    for added, friend in from_friends:
+        rest[added.dish_id] -= added.quantity
+        line = dishes[added.dish_id].model_copy(update={"quantity": added.quantity})
+        parts.setdefault(friend.id, (friend, []))[1].append(line)
+    own = [dishes[i].model_copy(update={"quantity": n}) for i, n in rest.items() if n > 0]
+    people = [(session.get(User, order.user_id), own)] if own else []
+    return [
+        PersonOut(
+            name=cart.first_name(person),
+            items=lines,
+            total=sum(line.price * line.quantity for line in lines),
+            user_id=person.id,
+        )
+        for person, lines in [*people, *parts.values()]
+    ]
+
+
 def describe(session: Session, order: Order) -> OrderOut:
     update_status(order)
     age = int((now() - order.placed_at).total_seconds())
     can_cancel = order.status in CAN_CANCEL
-    items = session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+    items = [
+        OrderLine(
+            dish_id=item.dish_id, name=item.name, price=item.price, quantity=item.quantity
+        )
+        for item in session.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+    ]
     return OrderOut(
         id=order.id,
         status=order.status,
         restaurant_name=session.get(Restaurant, order.restaurant_id).name,
-        items=[
-            OrderLine(
-                dish_id=item.dish_id,
-                name=item.name,
-                price=item.price,
-                quantity=item.quantity,
-            )
-            for item in items
-        ],
+        items=items,
         total=order.total,
         address=order.address,
         eta_minutes=order.eta_minutes,
@@ -254,6 +294,7 @@ def describe(session: Session, order: Order) -> OrderOut:
         can_cancel=can_cancel,
         seconds_to_cancel=max(0, CANCEL_SECONDS - age) if can_cancel else 0,
         age_seconds=age,
+        people=split(session, order, items),
     )
 
 

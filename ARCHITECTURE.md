@@ -128,7 +128,9 @@ server-sent events.
 
 The link holds a random code. Friends have to log in, so their own diet and allergies are checked.
 Their dishes go into the owner's cart, which also cancels any preview the owner had open. A database
-lock stops friends from adding while the owner is ordering.
+lock stops friends from adding while the owner is ordering. "I'm done" is only a message to the owner,
+never a yes to the order. The bill for each person is worked out from the dishes the friends added.
+What no friend added belongs to the owner.
 
 ### Two ways to connect an AI app
 

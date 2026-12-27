@@ -126,7 +126,8 @@ information every time.
   Hinglish. Typed messages stay silent, and each answer has a button to hear it. Works in Chrome and
   Edge. Edge has the better male voices.
 - **Group orders:** press **Order with friends** and share your cart with a link. Each friend's dishes
-  are checked against that friend's own diet and allergies. Only the owner can order.
+  are checked against that friend's own diet and allergies. Friends press "I'm done", and the owner sees
+  who is ready. Only the owner can order, and the bill shows what each person ordered.
 - **Time and weather ideas:** food that suits a rainy evening or a cold morning in your city.
 
 ## Evals

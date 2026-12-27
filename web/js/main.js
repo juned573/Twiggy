@@ -30,6 +30,8 @@ function closeAll() {
 
 function go(place) {
   closeAll();
+  // A friend in a group order sees the shared cart, until they start one of their own
+  if (place === "cart" && group.isGuest() && !shop.cartCount()) return group.openGroup();
   if (place === "cart") return cart.openCart();
   if (place === "prefs") return account.openChoices();
   if (place === "address") return account.openAddress();
@@ -150,6 +152,7 @@ const buttons = {
   unshare: group.stopSharing,
   groupAdd: (id, button) => group.changeGroup(id, Number(button.dataset.n)),
   leaveGroup: group.leaveGroup,
+  imDone: group.imDone,
 
   // Claude and other AI apps
   copy: connect.copy,
@@ -172,6 +175,7 @@ const buttons = {
 };
 
 async function orderWithFriends() {
+  if (group.isGuest()) return group.openGroup();
   if (!$("#genie").hidden) return genie.act("friends", U("Order with friends", "दोस्तों के साथ मँगाएँ"));
   if (!shop.cartCount()) {
     toast(U("Add a dish first. Then you get a link for your friends.", "पहले एक डिश जोड़िए। फिर दोस्तों के लिए लिंक मिलेगा।"));
@@ -218,6 +222,7 @@ on("cart", () => {
 });
 on("dish-added", genie.dishAdded);
 on("dish-removed", genie.dishRemoved);
+on("friends-ready", genie.friendsReady);
 on("budget-changed", genie.budgetChanged);
 on("cart-emptied", genie.cartEmptied);
 on("order-moved", genie.orderMoved);

@@ -530,6 +530,10 @@ function note(text) {
   return message;
 }
 
+export function friendsReady(text) {
+  if (!busy && !waiting && chatStarted() && onScreen()) note(text);
+}
+
 export function dishRemoved({ dish, left }) {
   keptAt = "";
   if (busy || !chatStarted()) return;

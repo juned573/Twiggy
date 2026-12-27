@@ -193,6 +193,7 @@ async function submitAuth(event) {
 export async function logOut() {
   await api("POST", "/auth/logout").catch(() => {});
   setToken(null);
+  delete sessionStorage.twiggyGroup;
   location.reload();
 }
 

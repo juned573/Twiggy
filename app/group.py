@@ -1,7 +1,7 @@
 """Group orders: friends add dishes to one cart through a shared link.
 
 Each person's dishes are checked against that person's own diet and allergies.
-Only the owner can order. A change by a friend makes the owner's preview invalid,
+Only the owner can order. Friends press "I'm done", so the owner knows when. A change by a friend makes the owner's preview invalid,
 because the confirmation id belongs to the exact cart.
 """
 
@@ -45,6 +45,7 @@ class GroupOut(BaseModel):
     you_are_owner: bool
     open: bool
     order_status: str | None
+    you_are_done: bool
     lines: list[GroupLine]
     total: int
     restaurant: catalogue.RestaurantOut  # the menu, checked for the person who asks
@@ -85,35 +86,36 @@ def find(session: Session, code: str, lock: bool = False) -> Group:
 def view(code: str, user: CurrentUser, session: SessionDep) -> GroupOut:
     group = find(session, code)
     owner = session.get(User, group.owner_id)
-    lines, status = [], None
+    status = None
     if group.order_id is None:
-        for item in cart.view(session, owner).items:
-            lines.append(
-                GroupLine(
-                    **item.model_dump(include={"dish_id", "name", "price", "quantity"}),
-                    added_by=item.added_by or first_name(owner),
-                    mine=(item.added_by_id or owner.id) == user.id,
-                )
-            )
+        parts = [
+            (item.added_by or cart.first_name(owner), item.added_by_id or owner.id, item)
+            for item in cart.view(session, owner).items
+        ]
     else:
-        order = session.get(Order, group.order_id)
-        orders.update_status(order)
+        order = orders.describe(session, session.get(Order, group.order_id))
         status = order.status
+        parts = [(p.name, p.user_id, item) for p in order.people for item in p.items]
+    lines = [
+        GroupLine(
+            **item.model_dump(include={"dish_id", "name", "price", "quantity"}),
+            added_by=name,
+            mine=person == user.id,
+        )
+        for name, person, item in parts
+    ]
     result = GroupOut(
-        owner=first_name(owner),
+        owner=cart.first_name(owner),
         you_are_owner=owner.id == user.id,
         open=group.order_id is None,
         order_status=status,
+        you_are_done=user.id in (group.done or []),
         lines=lines,
         total=sum(line.price * line.quantity for line in lines),
         restaurant=catalogue.menu(session, user, group.restaurant_id),
     )
     session.commit()
     return result
-
-
-def first_name(user: User) -> str:
-    return user.name.split(" ")[0] or "Friend"
 
 
 @router.put("/{code}/items")
@@ -152,5 +154,23 @@ def add_as_friend(
                 code=code, user_id=user.id, dish_id=dish.id, quantity=change.quantity
             )
         )
+    group.done = [friend for friend in group.done or [] if friend != user.id]  # choosing again
+    session.commit()
+    return view(code, user, session)
+
+
+@router.post("/{code}/done")
+def finish_choosing(code: str, user: CurrentUser, session: SessionDep) -> GroupOut:
+    """A friend tells the owner that they have everything they want."""
+    group = find(session, code, lock=True)
+    if group.order_id is not None:
+        raise TwiggyError("This group order was already placed", 409)
+    added = select(GroupItem.dish_id).where(
+        GroupItem.code == code, GroupItem.user_id == user.id
+    )
+    if session.scalar(added.limit(1)) is None:
+        raise TwiggyError("Add a dish first", 409)
+    if user.id not in (group.done or []):
+        group.done = [*(group.done or []), user.id]
     session.commit()
     return view(code, user, session)

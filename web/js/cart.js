@@ -23,6 +23,7 @@ export function setCart(cart) {
   if (added) lastAdded = added.dish_id;
   state.cart = new Map(mine.map((item) => [item.dish_id, item.quantity]));
   state.friendItems = cart.items.filter((item) => item.added_by);
+  state.friends = cart.friends || [];
   state.sharing = cart.shared_code;
   announce("cart");
 }
@@ -281,6 +282,14 @@ function fullCart(lines) {
     <button class="rm" data-empty>${U("Empty cart", "कार्ट खाली करें")}</button>`;
 }
 
+const friendList = () =>
+  state.friends
+    .map(
+      ({ name, done }) => `<div class="friend">${done ? "✓" : "…"} <b>${safe(name)}</b>
+        ${done ? U("is done", "ने चुन लिया") : U("is still choosing", "अभी चुन रहे हैं")}</div>`,
+    )
+    .join("");
+
 function sharePart() {
   if (!state.sharing) {
     return `<button class="plain wide" data-share>${U("Order with friends: share this cart", "दोस्तों के साथ: यह कार्ट शेयर करें")}</button>`;
@@ -288,7 +297,7 @@ function sharePart() {
   const link = `${location.origin}/?group=${state.sharing}`;
   return `
     <div class="ad share"><div><b>${U("Shared with friends", "दोस्तों के साथ शेयर")}</b><br>
-      <span class="soft">${link}</span></div>
+      <span class="soft">${link}</span>${friendList()}</div>
       <button class="plain" data-share>${U("Copy link", "लिंक कॉपी करें")}</button>
       <button class="rm" data-unshare>${U("Stop sharing", "शेयर बंद करें")}</button></div>`;
 }

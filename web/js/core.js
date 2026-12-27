@@ -16,6 +16,7 @@ export const state = {
   dishes: new Map(), // id -> dish, with dish.restaurant
   cart: new Map(), // dish id -> quantity
   friendItems: [], // what friends added to a shared cart
+  friends: [], // who they are, and who is done: {name, done}
   sharing: null, // the code of the shared link
   orders: [], // newest first
   usual: null, // the meal ordered most often, if the user can still have it

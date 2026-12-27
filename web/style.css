@@ -3191,3 +3191,30 @@ body:has(#genie:not([hidden])) #dmini {
   text-underline-offset: 4px;
   min-height: 40px;
 }
+
+/* group orders: one part of the bill for each person */
+.person {
+  margin-top: 14px;
+}
+
+.person h4 {
+  margin: 0;
+  font-weight: 700;
+}
+
+.part {
+  border-top: 1px solid var(--edge);
+  font-weight: 600;
+}
+
+.friend {
+  margin-top: 6px;
+}
+
+.ready {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  font-weight: 600;
+}

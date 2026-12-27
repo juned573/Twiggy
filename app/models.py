@@ -177,6 +177,7 @@ class Group(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
     order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id"))  # once placed
+    done: Mapped[list | None] = mapped_column(JSON)  # ids of friends who finished choosing
 
 
 class GroupItem(Base):

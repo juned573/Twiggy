@@ -142,7 +142,7 @@ def test_search_says_why_dishes_are_hidden(customer):
 
 
 def test_group_order(client, customer):
-    owner = customer()
+    owner = customer(budget=2000)
     friend = customer(allergens=["dairy"], city="Mumbai")
     old_preview = owner.preview(RICE)
     code = client.post("/api/group", headers=owner.headers).json()["code"]
@@ -158,6 +158,19 @@ def test_group_order(client, customer):
     assert "dairy" in add(friend, PANEER).json()["detail"]
     assert add(friend, RICE).json()["total"] == 456
 
+    # The owner sees who is done. Choosing again takes that back
+    def done(person):
+        return client.post(f"/api/group/{code}/done", headers=person.headers)
+
+    second = customer()
+    assert done(second).status_code == 409  # added nothing yet
+    assert done(friend).json()["you_are_done"]
+    assert [person["done"] for person in owner.use("view_cart")["friends"]] == [True]
+    assert not add(friend, RICE).json()["you_are_done"]
+    add(second, PANEER)
+    done(second)
+    assert [person["done"] for person in owner.use("view_cart")["friends"]] == [False, True]
+
     # The cart changed, so the owner's earlier preview is worthless
     with pytest.raises(Refused):
         owner.use("place_order", confirmation_id=old_preview)
@@ -168,8 +181,14 @@ def test_group_order(client, customer):
 
     new = owner.use("preview_order")
     order = owner.use("place_order", confirmation_id=new["confirmation_id"])["order"]
-    assert order["total"] == 456
-    assert [item["quantity"] for item in order["items"]] == [2]
+    # The bill is split: the owner's rice, the friend's rice, the second friend's paneer
+    parts = [[(i["dish_id"], i["quantity"]) for i in p["items"]] for p in order["people"]]
+    assert parts == [[(RICE, 1)], [(RICE, 1)], [(PANEER, 1)]]
+    assert sum(person["total"] for person in order["people"]) == order["total"]
+    assert {i["dish_id"]: i["quantity"] for i in order["items"]} == {RICE: 2, PANEER: 1}
+    seen = client.get(f"/api/group/{code}", headers=friend.headers).json()
+    assert [line["mine"] for line in seen["lines"]] == [False, True, False]
+    assert done(friend).status_code == 409
     assert add(friend, RICE).status_code == 409  # closed after ordering
 
 

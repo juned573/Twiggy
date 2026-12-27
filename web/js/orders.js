@@ -136,6 +136,16 @@ export const billRows = (items) =>
     )
     .join("");
 
+// A group order: each person's dishes, with their own total
+export const peopleRows = (people) =>
+  people
+    .map(
+      (person) => `<div class="person"><h4>${safe(person.name)}${person.mine ? ` (${U("you", "आप")})` : ""}</h4>
+        ${billRows(person.items)}
+        <div class="row part"><span>${U(`${safe(person.name)}'s total`, `${safe(person.name)} का कुल`)}</span><b>${rupees(person.total)}</b></div></div>`,
+    )
+    .join("");
+
 export function drawOrders() {
   const [order, ...earlier] = state.orders;
   if (!order) {
@@ -216,8 +226,8 @@ const bill = (order, address) => `
     <h3>${U("Your bill", "आपका बिल")}</h3>
     <p class="soft">${order.restaurant_name}<br>${order.id}<br>
       ${new Date(order.placed_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>
-    <div style="margin-top:12px">${billRows(order.items)}
-      <div class="row sum"><span>${U("Total", "कुल")}</span><b>${rupees(order.total)}</b></div></div>
+    <div style="margin-top:12px">${order.people?.length ? peopleRows(order.people) : billRows(order.items)}
+      <div class="row sum"><span>${order.people?.length ? U("Total for everyone", "सबका कुल") : U("Total", "कुल")}</span><b>${rupees(order.total)}</b></div></div>
     <p class="no" id="void" hidden>${U("Cancelled. Nothing to pay.", "कैंसल। कुछ नहीं देना है।")}</p>
     <p style="margin:12px 0"><b>${U("Delivery address", "डिलीवरी का पता")}</b><br><span class="soft">${address}</span></p>
     <button class="plain" id="print">${U("Print bill", "बिल प्रिंट करें")}</button>
