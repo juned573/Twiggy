@@ -216,6 +216,7 @@ on("other-restaurant", ({ dish, from }) => {
 });
 on("ordered", ({ order, wish, inChat }) => {
   orders.keepOrder(order);
+  orders.loadUsual();
   genie.ordered({ order, wish });
   if (!inChat) go("orders");
   orders.watch();
@@ -235,6 +236,7 @@ account.whenProfileChanges(async () => {
   // After a city change, the server has emptied the cart. Checking can wait a moment.
   if ([...state.cart.keys()].some((id) => !state.dishes.has(id))) cart.clearCart();
   cart.loadCart().then(refresh);
+  orders.loadUsual(); // a new allergy or city can rule it out
   refresh();
   if (!$("#genie").hidden) list.showEverything();
 });

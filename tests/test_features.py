@@ -256,3 +256,19 @@ def test_odd_input_gets_a_polite_answer(client, customer):
     assert client.post("/api/auth/login", json=login).status_code == 400
     with pytest.raises(Refused, match="check it and try again"):
         customer().use("place_order", confirmation_id="a\x00b")
+
+
+def test_the_usual_names_its_restaurant(client, customer):
+    person = customer()
+
+    def usual():
+        return client.get("/api/orders/usual", headers=person.headers).json()
+
+    assert usual() is None
+    person.use("place_order", confirmation_id=person.preview(PANEER))
+    for _ in range(2):
+        person.use("place_order", confirmation_id=person.preview(RICE, 2))
+    meal = usual()
+    assert meal["restaurant_name"] == "Dosa House 41"
+    assert [(i["dish_id"], i["quantity"]) for i in meal["items"]] == [(RICE, 2)]
+    assert meal["times_ordered"] == 2 and not meal["problems"]

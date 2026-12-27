@@ -41,7 +41,12 @@ DECLARATIONS = [
         "that, or tells you to choose. Not for a vague wish like 'something nice'.",
     ),
     declare("empty_cart", "Remove everything from the cart, when the user asks for it."),
-    declare("my_usual", "The meal this user orders most often, from past orders."),
+    declare(
+        "my_usual",
+        "The meal this user orders most often, with its restaurant and dish ids. Use it for "
+        "'my usual', also if they name the restaurant. Then add the dishes straight away, "
+        "without a search or menu.",
+    ),
     declare(
         "change_budget",
         "Change the user's budget, when they ask for it.",

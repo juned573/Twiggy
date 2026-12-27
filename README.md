@@ -103,7 +103,8 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 - Asks "Do you want to go over budget?" when the total is above your budget, and orders only after
   a second yes. The same rule covers orders above Rs 2,000, the website and other AI apps.
 - Understands small spelling mistakes, like "panner".
-- Knows "my usual" from past orders, and pushes order updates into the chat.
+- Remembers what you order most and offers it by name, like "Your usual from Dosa House 41?".
+- Pushes order updates into the chat.
 
 **Extra features**
 

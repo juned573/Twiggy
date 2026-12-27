@@ -70,6 +70,12 @@ def recent_orders(user: CurrentUser, session: SessionDep) -> list[orders.OrderOu
     return orders.recent(session, user)
 
 
+@router.get("/orders/usual")
+def usual_order(user: CurrentUser, session: SessionDep) -> orders.UsualOut | None:
+    """So Genie can offer "your usual from ..." by name, before the user asks."""
+    return orders.usual(session, user)
+
+
 def latest_orders(user_id: int) -> list[orders.OrderOut]:
     with SessionLocal() as session:
         return orders.recent(session, session.get(User, user_id), limit=5)

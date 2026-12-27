@@ -61,9 +61,14 @@ export function keepOrder(order) {
 
 export async function loadOrders() {
   state.orders = [];
-  const orders = await api("GET", "/orders");
+  const [orders] = await Promise.all([api("GET", "/orders"), loadUsual()]);
   orders.reverse().forEach(keepOrder);
   if (state.orders.some(isLive)) watch();
+}
+
+export async function loadUsual() {
+  const meal = await api("GET", "/orders/usual").catch(() => null);
+  state.usual = meal && !meal.problems.length ? meal : null;
 }
 
 // The server pushes every new stage. One connection is enough for all orders.

@@ -18,6 +18,7 @@ export const state = {
   friendItems: [], // what friends added to a shared cart
   sharing: null, // the code of the shared link
   orders: [], // newest first
+  usual: null, // the meal ordered most often, if the user can still have it
   page: "home",
 };
 

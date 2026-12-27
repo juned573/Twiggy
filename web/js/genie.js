@@ -75,7 +75,9 @@ const B = {
   where: () => ({ text: S("Where is my order?", "मेरा ऑर्डर कहाँ है?", "Mera order kahan hai?"), action: "where" }),
   cancel: () => ({ text: S("Cancel my order", "ऑर्डर कैंसल करें", "Order cancel karo"), action: "cancel" }),
   map: () => ({ text: S("Show me on the map", "मैप पर दिखाइए", "Map par dikhao"), action: "map" }),
-  usual: () => ({ text: S("Order my usual", "मेरा रोज़ वाला ऑर्डर", "Mera usual order karo") }),
+  usual: ({ restaurant_name: place }) => ({
+    text: S(`Order my usual from ${place}`, `${place} से मेरा रोज़ वाला ऑर्डर`, `${place} se mera usual order karo`),
+  }),
   more: (text) => ({ text, action: "more" }),
   menu: (place) => ({
     text: S(`Menu of ${place.name}`, `${place.name} का मेन्यू`, `${place.name} ka menu`),
@@ -103,7 +105,7 @@ function offerIdeas() {
     );
   }
   offer(
-    latest && B.usual(),
+    state.usual && B.usual(state.usual),
     state.user.diet === "nonveg" && { text: S("Show me non-veg dishes", "नॉन-वेज डिश दिखाओ", "Non-veg dishes dikhao") },
     { text: S("Something spicy", "कुछ तीखा", "Kuch teekha") },
     { text: S("Something sweet", "कुछ मीठा", "Kuch meetha") },
@@ -325,6 +327,8 @@ function showButtonsAfter(seen) {
 
 const currentFinds = () => list.shownDishes().filter(shop.canOrder);
 
+let offeredUsual = false; // the greeting asked "Your usual from ...?"
+const SIMPLE_YES = /^(yes|yeah|yep|sure|ok|okay|haa?n?|ji|हाँ|हां|जी)( (please|ji|जी))?\s*[!.।]*$/i;
 const WHERE = /^(where('?s| is) my (order|food)|track my order|(mera|meraa) (order|khana) kaha+n? (hai|h)|मेरा (ऑर्डर|खाना) कहाँ है)\s*[?!.।]*$/i;
 
 // Returns false if Genie is still answering, so the text stays in the box
@@ -332,6 +336,11 @@ export function ask(message) {
   message = message.trim();
   if (busy || !message) return false;
   words.hear(message);
+  if (offeredUsual && SIMPLE_YES.test(message)) {
+    // Genie's greeting comes from the page, so the server doesn't know what the yes is for
+    message = B.usual(state.usual).text;
+  }
+  offeredUsual = false;
   if (state.orders.length && WHERE.test(message)) {
     act("where", message); // the page knows this already, so there is no need to wait
     return true;
@@ -592,6 +601,19 @@ export function openChat() {
 }
 
 function greet() {
+  const meal = state.usual;
+  offeredUsual = Boolean(meal) && !shop.cartCount() && !orders.isLive(state.orders[0]);
+  if (offeredUsual) {
+    const items = andList(meal.items.map((item) => `${item.quantity} ${name(item)}`));
+    const place = meal.restaurant_name;
+    return say(
+      S(
+        `Hello! I'm Genie. Your usual from ${place}?\nThat's ${items}. Or tell me what else you feel like.`,
+        `हैलो! मैं जिनी हूँ। ${place} से वही रोज़ वाला ऑर्डर?\nयानी ${items}। या बताइए, और क्या खाने का मन है।`,
+        `Hello! Main Genie hoon. ${place} se wahi usual order?\nYaani ${items}. Ya bataiye, aur kya khane ka mood hai.`,
+      ),
+    );
+  }
   say(
     language.page === "hi"
       ? "हैलो! मैं जिनी हूँ। आज आप क्या खाना चाहेंगे?\nहिंदी, English या Hinglish, जैसे चाहें बात कीजिए।"
