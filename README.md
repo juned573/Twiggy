@@ -125,8 +125,8 @@ information every time.
   "Yes, send". Genie answers aloud only when you spoke, with an Indian voice in English, Hindi and
   Hinglish. Typed messages stay silent, and each answer has a button to hear it. Works in Chrome and
   Edge. Edge has the better male voices.
-- **Group orders:** share your cart with a link. Each friend's dishes are checked against that
-  friend's own diet and allergies. Only the owner can order.
+- **Group orders:** press **Order with friends** and share your cart with a link. Each friend's dishes
+  are checked against that friend's own diet and allergies. Only the owner can order.
 - **Time and weather ideas:** food that suits a rainy evening or a cold morning in your city.
 
 ## Evals

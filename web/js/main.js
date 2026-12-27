@@ -146,6 +146,7 @@ const buttons = {
 
   // group orders
   share: group.shareCart,
+  friends: orderWithFriends,
   unshare: group.stopSharing,
   groupAdd: (id, button) => group.changeGroup(id, Number(button.dataset.n)),
   leaveGroup: group.leaveGroup,
@@ -169,6 +170,16 @@ const buttons = {
     genie.act("more");
   },
 };
+
+async function orderWithFriends() {
+  if (!$("#genie").hidden) return genie.act("friends", U("Order with friends", "दोस्तों के साथ मँगाएँ"));
+  if (!shop.cartCount()) {
+    toast(U("Add a dish first. Then you get a link for your friends.", "पहले एक डिश जोड़िए। फिर दोस्तों के लिए लिंक मिलेगा।"));
+    return;
+  }
+  await group.shareCart();
+  go("cart"); // the link is shown there
+}
 
 const buttonsById = {
   pay: cart.pay,

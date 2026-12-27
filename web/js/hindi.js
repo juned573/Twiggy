@@ -179,6 +179,8 @@ export const PAGE = {
   "Your wish is my order.": "आपकी ख्वाहिश, मेरा ऑर्डर।",
   "Ask Genie": "जिनी से पूछें",
   "Track orders": "ऑर्डर ट्रैक करें",
+  "Group order": "ग्रुप ऑर्डर",
+  "Order with friends": "दोस्तों के साथ मँगाएँ",
   "Your profile": "आपकी प्रोफ़ाइल",
   "Food choices and budget": "खाने की पसंद और बजट",
   "Delivery address": "डिलीवरी का पता",

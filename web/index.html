@@ -76,6 +76,7 @@
       <button class="nav" data-card="">Menus</button>
       <button class="nav" data-go="genie">Ask Genie</button>
       <button class="nav" data-go="orders">Track orders</button>
+      <button class="nav" id="friends" data-friends>Group order</button>
       <button class="nav" id="bag" data-go="cart"></button>
       <button id="who" aria-label="Profile menu" aria-expanded="false"></button>
     </header>
@@ -91,6 +92,7 @@
       <button class="nav" data-go="prefs">Food choices and budget</button>
       <button class="nav" data-go="address">Delivery address</button>
       <button class="nav" data-go="orders">Orders and bills</button>
+      <button class="nav" data-friends>Order with friends</button>
       <button class="nav" data-go="password">Password</button>
       <button class="nav" data-go="connect">Connect to Claude</button>
       <button class="nav" data-go="out">Log out</button>
@@ -232,7 +234,12 @@
         <button type="button" class="plain" id="heardno"></button>
       </div>
       <form id="type">
+        <div id="tip" hidden>
+          <button type="button" data-friends></button>
+          <button type="button" id="tipoff">×</button>
+        </div>
         <input placeholder="English, हिंदी or Hinglish" aria-label="Message to Genie">
+        <button type="button" id="share" data-friends><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.8"/><circle cx="6" cy="12" r="2.8"/><circle cx="18" cy="19" r="2.8"/><path d="M8.5 10.6l7-4.1m-7 6.9l7 4.1"/></svg></button>
         <button type="button" id="mic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5"/></svg></button>
         <button class="cta">Send</button>
       </form>

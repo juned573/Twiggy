@@ -168,6 +168,7 @@ function drawThali(lines) {
 const emptyThali = () => `
   <h3>${U("Your thali is empty", "आपकी थाली खाली है")}</h3>
   <p class="soft">${U("Add dishes from the list and they land here.", "लिस्ट से डिश जोड़िए, वे यहाँ आ जाएँगी।")}</p>
+  <button class="plain" data-friends>${U("Order with friends", "दोस्तों के साथ मँगाएँ")}</button>
   ${
     isLive(state.orders[0])
       ? `<button class="cta" data-go="orders">${U("Track your last order", "पिछला ऑर्डर ट्रैक करें")}</button>`

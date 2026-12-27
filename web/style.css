@@ -1366,6 +1366,7 @@ input[type=range] {
 }
 
 #type {
+  position: relative;
   display: flex;
   gap: 8px;
   background: var(--card);
@@ -1600,7 +1601,8 @@ input[type=range] {
   margin: 0;
 }
 
-#plateside [data-share] {
+#plateside [data-share],
+#plateside [data-friends] {
   width: 100%;
   margin-top: 10px;
 }
@@ -1615,7 +1617,8 @@ input[type=range] {
   #genie {
     grid-template-columns: minmax(0,1fr) minmax(330px,42%);
   }
-  #plateside {
+  #plateside,
+  #friends { /* the profile menu has it too */
     display: none;
   }
   #mini {
@@ -2982,6 +2985,7 @@ body:has(#genie:not([hidden])) #dmini {
 }
 
 #mic,
+#share,
 #speaker {
   display: grid;
   place-items: center;
@@ -2994,7 +2998,8 @@ body:has(#genie:not([hidden])) #dmini {
   padding: 8px 12px;
 }
 
-#mic {
+#mic,
+#share {
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -3002,6 +3007,7 @@ body:has(#genie:not([hidden])) #dmini {
 }
 
 #mic svg,
+#share svg,
 #speaker svg {
   width: 24px;
   fill: none;
@@ -3009,6 +3015,54 @@ body:has(#genie:not([hidden])) #dmini {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* the reminder above the share button */
+#tip {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  z-index: 3;
+  max-width: calc(100% - 16px);
+  display: flex;
+  align-items: center;
+  border-radius: 16px;
+  background: var(--deep);
+  color: #fff;
+  font-size: .95rem;
+  animation: msg .3s;
+}
+
+#tip[hidden] {
+  display: none;
+}
+
+#tip button {
+  min-height: 44px;
+  padding: 6px 4px 6px 16px;
+  text-align: left;
+}
+
+#tipoff {
+  flex: none;
+  padding-right: 16px!important;
+  font-size: 1.3rem;
+}
+
+@media(max-width:480px) {
+  #type {
+    gap: 2px;
+  }
+  #type input {
+    padding: 0 4px 0 10px;
+  }
+  #mic,
+  #share {
+    width: 40px;
+  }
+  #type .cta {
+    padding-inline: 14px;
+  }
 }
 
 #mic.on {

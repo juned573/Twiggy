@@ -7,6 +7,7 @@ import { S, U, chatLanguage, dishName, foodOf, language, listOf } from "./words.
 import * as shop from "./shop.js";
 import * as cart from "./cart.js";
 import * as orders from "./orders.js";
+import { shareCart } from "./group.js";
 import { openAddress, openChoices, refreshProfile, saveProfile } from "./account.js";
 import { openMenu } from "./menu.js";
 import { addListenButton, endAnswer, hush, speak, startVoice } from "./voice.js";
@@ -57,6 +58,7 @@ function sayThinking() {
 
 // A button either does something in the page ("do") or sends its words to Genie
 function offer(...buttons) {
+  hideTip();
   $("#asks").innerHTML = buttons
     .filter(Boolean)
     .map(({ text, action }) =>
@@ -90,6 +92,7 @@ const B = {
   usual: ({ restaurant_name: place }) => ({
     text: S(`Order my usual from ${place}`, `${place} से मेरा रोज़ वाला ऑर्डर`, `${place} se mera usual order karo`),
   }),
+  friends: () => ({ text: S("Order with friends", "दोस्तों के साथ मँगाएँ", "Doston ke saath mangao"), action: "friends" }),
   more: (text) => ({ text, action: "more" }),
   menu: (place) => ({
     text: S(`Menu of ${place.name}`, `${place.name} का मेन्यू`, `${place.name} ka menu`),
@@ -115,7 +118,7 @@ function offerIdeas() {
     }
     const place = shop.cartRestaurant();
     const [match] = shop.matches(shop.cartLines().at(-1), { fill: true });
-    return offer(B.order(), match && B.add(match), B.menu(place));
+    return offer(B.order(), B.friends(), match && B.add(match), B.menu(place));
   }
   if (orders.isLive(latest)) {
     return offer(
@@ -126,6 +129,7 @@ function offerIdeas() {
   }
   offer(
     state.usual && B.usual(state.usual),
+    B.friends(),
     state.user.diet === "nonveg" && { text: S("Show me non-veg dishes", "नॉन-वेज डिश दिखाओ", "Non-veg dishes dikhao") },
     { text: S("Something spicy", "कुछ तीखा", "Kuch teekha") },
     { text: S("Something sweet", "कुछ मीठा", "Kuch meetha") },
@@ -370,6 +374,10 @@ const WHERE = /^(where('?s| is) my (order|food)|track my order|(mera|meraa) (ord
 // "I want to order more", without naming any food
 const MORE = /^((yes|ok|okay|haan)[, ]+)?((i|i'd|i would|can i|let me|we) *(want|like|wanna|need)?( to)? *)?((order|get|have|add|want) )?(something |some |anything )?(more|else)( (food|dishes|things|items|please))*\s*[?!.]*$|^((mujhe|main|aur|kuch) )+(order|mangana|chahiye|mangwana)( (karna|hai|h|karo|chahta|hoon))*\s*[!.]*$|^((मुझे|और|कुछ) )+(चाहिए|मँगाना|मंगाना|ऑर्डर)( (करना|है))*\s*[!.।]*$/i;
 
+// "Share my cart", "order with friends", "doston ke saath order karna hai"
+const FRIENDS =
+  /\bgroup order\b|\border with (my |some )?friends\b|\bshare\b.*\b(cart|link|order|friends?)\b|\bdost\w* ke sa+th\b.*\b(order|share|link)|ग्रुप ऑर्डर|दोस्तों के साथ.*(ऑर्डर|शेयर)/i;
+
 // Returns false if Genie is still answering, so the text stays in the box
 export function ask(message) {
   message = message.trim();
@@ -389,6 +397,10 @@ export function ask(message) {
   }
   if (state.orders.length && WHERE.test(message)) {
     act("where", message); // the page knows this already, so there is no need to wait
+    return true;
+  }
+  if (!waiting && FRIENDS.test(message)) {
+    act("friends", message);
     return true;
   }
   if (!waiting && MORE.test(message)) {
@@ -700,6 +712,7 @@ const actions = {
   review,
   address: askAddress,
   more: showMoreFood,
+  friends: shareWithFriends,
   add: (id) => cart.change(id, 1),
   swap: (id) => cart.swapTo(id),
   remove: (id) => cart.remove(id),
@@ -742,6 +755,29 @@ const actions = {
     offerIdeas();
   },
 };
+
+async function shareWithFriends() {
+  if (!shop.cartCount()) {
+    say(
+      S(
+        "Add one dish first. Then I'll give you a link, and your friends can add their own food to the same order.",
+        "पहले एक डिश जोड़िए। फिर मैं एक लिंक दूँगा, जिससे आपके दोस्त इसी ऑर्डर में अपना खाना जोड़ सकेंगे।",
+        "Pehle ek dish add karo. Phir main ek link dunga, jisse aapke dost isi order mein apna khana add kar sakte hain.",
+      ),
+    );
+    return;
+  }
+  await shareCart();
+  if (!state.sharing) return; // the reason is already on the screen
+  const link = `${location.origin}/?group=${state.sharing}`;
+  say(
+    S(
+      `Send this link to your friends:\n${link}\n\nThey can add food from the same restaurant. Only you can place the order.`,
+      `यह लिंक दोस्तों को भेजिए:\n${link}\n\nवे इसी रेस्टोरेंट से खाना जोड़ सकते हैं। ऑर्डर सिर्फ़ आप करेंगे।`,
+      `Yeh link doston ko bhejo:\n${link}\n\nWoh isi restaurant se khana add kar sakte hain. Order sirf aap karoge.`,
+    ),
+  );
+}
 
 export function act(command, label) {
   if (busy) return;
@@ -858,7 +894,38 @@ export function tick() {
   offerIdeas();
 }
 
+// ---- the share button, and a short reminder about group orders
+
+const TIP_EVERY = 20000;
+const TIP_STAYS = 6000;
+let tipClosed = false; // the user pressed ×
+
+function showTip() {
+  const share = $("#share");
+  share.ariaLabel = share.title = U("Order with friends", "दोस्तों के साथ मँगाएँ");
+  const inTheWay = busy || waiting || $("#type input").value || !$("#heard").hidden || $("dialog[open]");
+  if (tipClosed || state.sharing || inTheWay || !onScreen() || document.hidden) return;
+  $("#tip [data-friends]").textContent = U(
+    "You can share this order with your friends too",
+    "यह ऑर्डर दोस्तों के साथ भी शेयर कर सकते हैं",
+  );
+  $("#tipoff").ariaLabel = U("Don't show again", "दोबारा न दिखाएँ");
+  $("#tip").hidden = false;
+  setTimeout(hideTip, TIP_STAYS);
+}
+
+const hideTip = () => ($("#tip").hidden = true);
+
+function startTip() {
+  showTip();
+  setInterval(showTip, TIP_EVERY);
+  $("#type input").addEventListener("input", hideTip);
+  $("#tip").addEventListener("click", hideTip);
+  $("#tipoff").onclick = () => (tipClosed = true);
+}
+
 export function startGenie() {
+  startTip();
   addEventListener("pagehide", remember);
   startVoice();
   list.startSideList();
