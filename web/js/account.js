@@ -4,7 +4,7 @@ import { $, $$, announce, calm, rupees, safe, state, wait } from "./core.js";
 import { api, setToken } from "./api.js";
 import * as words from "./words.js";
 import { U, setText } from "./words.js";
-import { bowl } from "./shop.js";
+import { bowl, loadCity } from "./shop.js";
 import { showInfo } from "./menu.js";
 
 const FULL_NAME = /^[^\d<>@]{2,60}$/;
@@ -214,6 +214,13 @@ export async function saveProfile(changes) {
   const profile = { diet: state.user.diet, allergens: state.user.allergens, city, budget };
   state.user = await api("PUT", "/profile", { ...profile, ...changes });
   await reload();
+  if (state.user.budget !== budget) announce("budget-changed");
+}
+
+// Genie saved something in the profile, so the dishes have to be marked again
+export async function refreshProfile() {
+  state.user = await loadProfile();
+  await loadCity();
 }
 
 export function openChoices(then = null) {

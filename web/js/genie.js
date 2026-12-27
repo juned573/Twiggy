@@ -1,13 +1,13 @@
 // The chat with Genie. The server sends events, this file turns them into messages.
 
 import { $, clock, rupees, safe, state } from "./core.js";
-import { events } from "./api.js";
+import { events, signedIn } from "./api.js";
 import * as words from "./words.js";
 import { S, U, chatLanguage, dishName, foodOf, language, listOf } from "./words.js";
 import * as shop from "./shop.js";
 import * as cart from "./cart.js";
 import * as orders from "./orders.js";
-import { openAddress, openChoices, saveProfile } from "./account.js";
+import { openAddress, openChoices, refreshProfile, saveProfile } from "./account.js";
 import { openMenu } from "./menu.js";
 import { addListenButton, endAnswer, hush, speak, startVoice } from "./voice.js";
 import * as list from "./sidelist.js";
@@ -23,6 +23,8 @@ const andList = (items) => listOf(items, S(" and ", " और ", " aur "));
 
 // ---- messages and buttons
 
+let pageSaid = "";
+
 function say(text, kind = "") {
   const message = document.createElement("p");
   message.className = kind;
@@ -30,6 +32,7 @@ function say(text, kind = "") {
   $("#log").append(message);
   $("#log").scrollTop = $("#log").scrollHeight;
   if (!kind && text) finish(message);
+  if (!kind && text) pageSaid = text; // Genie hears about it with the next message
   return message;
 }
 
@@ -168,6 +171,7 @@ function describeStep({ name: tool, arguments: args }) {
     cancel_order: "Cancelling your order",
     my_usual: "Looking at your past orders",
     change_budget: `Setting your budget to ₹${args.rupees}`,
+    add_allergies: `Saving your allergy: ${args.allergens?.join(", ").replace("_", " ")}`,
     open_form: "Opening the form",
   };
   return steps[tool] || tool;
@@ -211,6 +215,8 @@ const handlers = {
     cart.drawBadges();
     list.drawList();
   },
+
+  allergens() {}, // send() loads the dishes again afterwards
 
   form({ form, then }) {
     if (form === "food_choices") return openChoices();
@@ -317,7 +323,8 @@ async function send(message, action) {
   let dots = sayThinking();
   try {
     await cart.whenSaved();
-    const body = { message, action, language: chatLanguage() };
+    const body = { message, action, language: chatLanguage(), page_said: pageSaid.slice(0, 600) };
+    pageSaid = "";
     for await (const event of events("POST", "/chat", body)) {
       seen.add(event.type);
       dots.remove();
@@ -331,7 +338,13 @@ async function send(message, action) {
   dots.remove();
   finishBubble();
   endAnswer();
+  if (seen.has("allergens")) {
+    await refreshProfile().catch(console.error);
+    cart.drawBadges();
+    list.reloaded();
+  }
   busy = false;
+  toldAt = nowAt();
   showButtonsAfter(seen);
 }
 
@@ -354,6 +367,9 @@ let offeredUsual = false; // the greeting asked "Your usual from ...?"
 const SIMPLE_YES = /^(yes|yeah|yep|sure|ok|okay|haa?n?|ji|हाँ|हां|जी)( (please|ji|जी))?\s*[!.।]*$/i;
 const WHERE = /^(where('?s| is) my (order|food)|track my order|(mera|meraa) (order|khana) kaha+n? (hai|h)|मेरा (ऑर्डर|खाना) कहाँ है)\s*[?!.।]*$/i;
 
+// "I want to order more", without naming any food
+const MORE = /^((yes|ok|okay|haan)[, ]+)?((i|i'd|i would|can i|let me|we) *(want|like|wanna|need)?( to)? *)?((order|get|have|add|want) )?(something |some |anything )?(more|else)( (food|dishes|things|items|please))*\s*[?!.]*$|^((mujhe|main|aur|kuch) )+(order|mangana|chahiye|mangwana)( (karna|hai|h|karo|chahta|hoon))*\s*[!.]*$|^((मुझे|और|कुछ) )+(चाहिए|मँगाना|मंगाना|ऑर्डर)( (करना|है))*\s*[!.।]*$/i;
+
 // Returns false if Genie is still answering, so the text stays in the box
 export function ask(message) {
   message = message.trim();
@@ -373,6 +389,10 @@ export function ask(message) {
   }
   if (state.orders.length && WHERE.test(message)) {
     act("where", message); // the page knows this already, so there is no need to wait
+    return true;
+  }
+  if (!waiting && MORE.test(message)) {
+    act("more", message);
     return true;
   }
   say(message, "me");
@@ -419,47 +439,39 @@ let lastAdded = null;
 
 export function dishAdded({ dish, quantity }) {
   waiting = null;
+  keptAt = "";
   if (!onScreen() || busy) return;
   if (!list.showingMenuOf(dish.restaurant)) list.showMenuOf(dish.restaurant);
   const [match] = shop.matches(dish);
   const [other] = shop.matches(dish, { fill: true });
   const total = rupees(shop.cartTotal());
   const place = dish.restaurant.name;
-  const over = shop.cartTotal() - state.user.budget;
-  let question = S("Shall I order it?", "क्या ऑर्डर कर दूँ?", "Order kar doon?");
-  offeredRemoval = over > 0 ? dish.id : null;
-  if (over > 0) {
+  let question = overBudget(dish);
+  if (!question && other) {
     question = S(
-      `That's ${rupees(over)} over your budget of ${rupees(state.user.budget)}. Should I remove ${name(dish)}, or keep everything?`,
-      `यह ${rupees(state.user.budget)} के बजट से ${rupees(over)} ज़्यादा है। ${name(dish)} हटा दूँ, या सब रहने दूँ?`,
-      `Yeh ${rupees(state.user.budget)} ke budget se ${rupees(over)} zyada hai. ${name(dish)} hata doon, ya sab rehne doon?`,
+      `What more would you like from ${place}, or shall I order?`,
+      `${place} से और क्या चाहिए, या ऑर्डर कर दूँ?`,
+      `${place} se aur kya chahiye, ya order kar doon?`,
     );
-  } else if (other && shop.cartCount() > 2) {
-    question = S("Would you like anything else, or shall I order?", "और कुछ चाहिए, या ऑर्डर कर दूँ?", "Aur kuch chahiye, ya order kar doon?");
-  } else if (match) {
-    const price = rupees(match.price);
-    question = S(
-      `${name(match)} goes well with it, for ${price}. Shall I add it, or order now?`,
-      `इसके साथ ${name(match)} अच्छा लगेगा, ${price} में। जोड़ दूँ, या अभी ऑर्डर कर दूँ?`,
-      `Iske saath ${name(match)} accha lagega, ${price} mein. Add kar doon, ya abhi order kar doon?`,
-    );
-  } else if (other) {
-    question = S(
-      `Is that enough, or would you like something else from ${place}? Their ${name(other)} is rated ${other.rating}.`,
-      `इतना काफ़ी है, या ${place} से कुछ और भी चाहिए? वहाँ ${name(other)} की रेटिंग ${other.rating} है।`,
-      `Itna kaafi hai, ya ${place} se kuch aur bhi chahiye? Wahan ${name(other)} ki rating ${other.rating} hai.`,
-    );
+    if (match && shop.cartCount() < 3) {
+      const price = rupees(match.price);
+      question += S(
+        ` ${name(match)} goes well with it, for ${price}.`,
+        ` इसके साथ ${name(match)} अच्छा लगेगा, ${price} में।`,
+        ` Iske saath ${name(match)} accha lagega, ${price} mein.`,
+      );
+    }
   }
+  question ||= S("Shall I order it?", "क्या ऑर्डर कर दूँ?", "Order kar doon?");
   // Adding several dishes in a row replaces the last note instead of filling the chat
   if (lastAdded && lastAdded === $("#log").lastChild) lastAdded.remove();
-  lastAdded = say(
+  lastAdded = note(
     S(
       `Added ${quantity} ${name(dish)}. Your total is ${total}. ${question}`,
       `${quantity} ${name(dish)} जोड़ दिया। कुल ${total} हुआ। ${question}`,
       `${quantity} ${name(dish)} add kar diya. Total ${total} hua. ${question}`,
     ),
   );
-  offerIdeas();
 }
 
 export function otherRestaurant({ dish, from }) {
@@ -481,6 +493,71 @@ export function cartChanged() {
   if (!onScreen()) return;
   list.drawList();
   if (!busy && $("#log").children.length) offerIdeas();
+}
+
+// ---- the user changed something outside the chat, so the chat says it too
+
+const chatStarted = () => $("#log").children.length > 0;
+let toldAt = ""; // the total and budget that the chat last talked about
+
+const overBudget = (dish) => {
+  const over = shop.cartTotal() - state.user.budget;
+  offeredRemoval = over > 0 && dish ? dish.id : null;
+  if (over <= 0 || !dish) return "";
+  return S(
+    `That's ${rupees(over)} over your budget of ${rupees(state.user.budget)}. Should I remove ${name(dish)}, or keep everything?`,
+    `यह ${rupees(state.user.budget)} के बजट से ${rupees(over)} ज़्यादा है। ${name(dish)} हटा दूँ, या सब रहने दूँ?`,
+    `Yeh ${rupees(state.user.budget)} ke budget se ${rupees(over)} zyada hai. ${name(dish)} hata doon, ya sab rehne doon?`,
+  );
+};
+
+function note(text) {
+  toldAt = nowAt();
+  const message = say(text.trim());
+  offerIdeas();
+  return message;
+}
+
+export function dishRemoved({ dish, left }) {
+  keptAt = "";
+  if (busy || !chatStarted()) return;
+  const food = name(dish);
+  const total = rupees(shop.cartTotal());
+  const more = overBudget(cart.newestDish());
+  note(
+    left
+      ? S(`${left} ${food} now. Your total is ${total}. ${more}`, `अब ${left} ${food}। कुल ${total} है। ${more}`, `Ab ${left} ${food}. Total ${total} hai. ${more}`)
+      : S(
+          `I removed ${food}. Your total is ${total} now. ${more}`,
+          `${food} हटा दिया। अब कुल ${total} है। ${more}`,
+          `${food} hata diya. Ab total ${total} hai. ${more}`,
+        ),
+  );
+}
+
+export function keepEverything() {
+  keptAt = nowAt();
+  offeredRemoval = null;
+  cart.closeNotice();
+  if (busy || !chatStarted()) return;
+  note(
+    S(
+      "Okay, everything stays in your cart, even over budget. I'll ask once more before you order.",
+      "ठीक है, बजट से ऊपर होने पर भी सब कार्ट में रहेगा। ऑर्डर से पहले एक बार और पूछूँगा।",
+      "Theek hai, budget se upar hone par bhi sab cart mein rahega. Order se pehle ek baar aur poochhunga.",
+    ),
+  );
+}
+
+export function budgetChanged() {
+  if (busy || !chatStarted()) return;
+  const budget = rupees(state.user.budget);
+  const total = rupees(shop.cartTotal());
+  const cartNote = shop.cartCount()
+    ? S(` Your cart is unchanged, at ${total}. `, ` कार्ट वैसा ही है, कुल ${total}। `, ` Cart waisa hi hai, total ${total}. `) +
+      overBudget(cart.newestDish())
+    : "";
+  note(S(`Your budget is ${budget} now.`, `आपका बजट अब ${budget} है।`, `Aapka budget ab ${budget} hai.`) + cartNote);
 }
 
 export function cartEmptied() {
@@ -541,14 +618,20 @@ export function orderMoved(order) {
   else if (free) offerIdeas();
 }
 
-function offerMore(order) {
-  const { dishes, goodMatch } = shop.nextIdeas(order);
-  if (!dishes.length) return offerIdeas();
+// "Dahi Puri and Lassi would go well with your Pav Bhaji"
+function whatGoesWith(order, { dishes, goodMatch }) {
   const foods = andList(shop.foodsIn(dishes).slice(0, 2).map(foodName));
   const had = foodName(foodOf(order.items[0].name));
-  const reason = goodMatch
+  return goodMatch
     ? S(`${foods} would go well with your ${had}`, `${had} के साथ ${foods} अच्छे लगते हैं`, `${had} ke saath ${foods} acche lagte hain`)
     : S(`${foods} are rated very highly here`, `${foods} की रेटिंग बहुत अच्छी है`, `${foods} ki rating bahut acchi hai`);
+}
+
+function offerMore(order) {
+  const ideas = shop.nextIdeas(order);
+  const { dishes } = ideas;
+  if (!dishes.length) return offerIdeas();
+  const reason = whatGoesWith(order, ideas);
   list.showDishes(dishes, U("Order something more", "कुछ और मँगाएँ"));
   say(
     S(
@@ -566,18 +649,48 @@ function offerMore(order) {
 }
 
 function showMoreFood() {
+  const place = shop.cartRestaurant();
+  if (place) {
+    list.showMenuOf(place);
+    const newest = cart.newestDish();
+    const [match] = newest ? shop.matches(newest) : [];
+    say(
+      S(
+        `Sure! What more would you like from ${place.name}?`,
+        `ज़रूर! ${place.name} से और क्या चाहिए?`,
+        `Zaroor! ${place.name} se aur kya chahiye?`,
+      ) +
+        (match
+          ? S(
+              ` ${name(match)} goes well with your ${name(newest)}.`,
+              ` ${name(newest)} के साथ ${name(match)} अच्छा लगेगा।`,
+              ` ${name(newest)} ke saath ${name(match)} accha lagega.`,
+            )
+          : "") +
+        S(
+          " For food from another restaurant, order this first and then tell me.",
+          " किसी और रेस्टोरेंट से चाहिए, तो पहले यह ऑर्डर कर लें, फिर मुझे बताइए।",
+          " Kisi aur restaurant se chahiye, to pehle yeh order kar lein, phir mujhe bataiye.",
+        ),
+    );
+    return offerIdeas();
+  }
   const [order] = state.orders;
-  const ideas = order ? shop.nextIdeas(order).dishes : shop.inBudget().sort(shop.byRating);
-  list.showDishes(ideas, U("Order something more", "कुछ और मँगाएँ"));
-  const best = [...shop.groupByFood(ideas).values()].slice(0, 3).map(([dish]) => dish);
-  if (!best.length) return offerIdeas();
+  const ideas = order && shop.nextIdeas(order);
+  if (!ideas?.dishes.length) {
+    list.showEverything();
+    say(S("Sure! What would you like to order?", "ज़रूर! क्या मँगाना चाहेंगे?", "Zaroor! Kya order karna chahenge?"));
+    return offerIdeas();
+  }
+  list.showDishes(ideas.dishes, U("Order something more", "कुछ और मँगाएँ"));
   say(
     S(
-      `Great! ${name(best[0])} from ${best[0].restaurant.name} is rated ${best[0].rating}, for ${rupees(best[0].price)}. Add as many as you like.`,
-      `बहुत बढ़िया! ${best[0].restaurant.name} की ${name(best[0])} की रेटिंग ${best[0].rating} है, ${rupees(best[0].price)} में। जितनी चाहें जोड़िए।`,
-      `Badhiya! ${best[0].restaurant.name} ki ${name(best[0])} ki rating ${best[0].rating} hai, ${rupees(best[0].price)} mein. Jitni chahein add kijiye.`,
+      `Sure! What more would you like to order? It can be from any restaurant, so just tell me the dish. If you want an idea, ${whatGoesWith(order, ideas)}.`,
+      `ज़रूर! और क्या मँगाना चाहेंगे? किसी भी रेस्टोरेंट से हो सकता है, बस डिश का नाम बताइए। वैसे ${whatGoesWith(order, ideas)}।`,
+      `Zaroor! Aur kya order karna chahenge? Kisi bhi restaurant se ho sakta hai, bas dish ka naam bataiye. Waise ${whatGoesWith(order, ideas)}.`,
     ),
   );
+  const best = [...shop.groupByFood(ideas.dishes).values()].slice(0, 3).map(([dish]) => dish);
   offer(...best.map(B.add));
 }
 
@@ -589,46 +702,14 @@ const actions = {
   more: showMoreFood,
   add: (id) => cart.change(id, 1),
   swap: (id) => cart.swapTo(id),
-  remove(id) {
-    const food = name(state.dishes.get(id));
-    cart.remove(id);
-    if (!shop.cartCount()) return; // the page has said that the cart is empty
-    const total = rupees(shop.cartTotal());
-    say(
-      S(
-        `I removed ${food}. Your total is ${total} now.`,
-        `${food} हटा दिया। अब कुल ${total} है।`,
-        `${food} hata diya. Ab total ${total} hai.`,
-      ),
-    );
-    offerIdeas();
-  },
-  keep() {
-    keptAt = nowAt();
-    cart.closeNotice();
-    say(
-      S(
-        "Okay, everything stays in your cart. I'll ask once more before you order.",
-        "ठीक है, सब कार्ट में रहेगा। ऑर्डर से पहले एक बार और पूछूँगा।",
-        "Theek hai, sab cart mein rahega. Order se pehle ek baar aur poochhunga.",
-      ),
-    );
-    offerIdeas();
-  },
+  remove: (id) => cart.remove(id),
+  keep: () => keepEverything(),
   async budget(amount) {
     try {
       await saveProfile({ budget: Number(amount) });
     } catch {
-      return handlers.error({});
+      handlers.error({});
     }
-    say(
-      S(
-        `Your budget is ${rupees(amount)} now. Your cart is unchanged.`,
-        `आपका बजट अब ${rupees(amount)} है। कार्ट वैसा ही है।`,
-        `Aapka budget ab ${rupees(amount)} hai. Cart waisa hi hai.`,
-      ),
-    );
-    offerIdeas();
   },
   menu: (id) => openMenu(id),
   map: () => document.dispatchEvent(new CustomEvent("go", { detail: "orders" })),
@@ -670,14 +751,53 @@ export function act(command, label) {
   actions[action](rest.join(" "));
 }
 
+// ---- a page refresh: the messages come back, because Genie remembers them too
+
+const SAVED = "twiggyChat"; // in sessionStorage, so it's gone when the tab closes
+
+function remember() {
+  // Nothing stays for the next person after logging out
+  if (!signedIn() || !state.user) return sessionStorage.removeItem(SAVED);
+  if (!chatStarted()) return;
+  const messages = [...$("#log").children]
+    .filter((message) => message.className !== "dots" && message.textContent)
+    .slice(-60)
+    .map((message) => [message.className, message.textContent]);
+  const chat = { who: state.user.email, messages, waiting, wish, pageSaid, keptAt };
+  sessionStorage.setItem(SAVED, JSON.stringify(chat));
+}
+
+function restore() {
+  const chat = JSON.parse(sessionStorage.getItem(SAVED) || "null");
+  if (!chat || chat.who !== state.user.email || chat.messages.length < 2) return false;
+  for (const [kind, text] of chat.messages) {
+    const message = document.createElement("p");
+    message.className = kind;
+    message.textContent = text;
+    $("#log").append(message);
+    if (!kind) addListenButton(message, text);
+  }
+  ({ waiting, wish, pageSaid, keptAt } = chat);
+  toldAt = nowAt();
+  showButtonsAfter(new Set());
+  $("#log").scrollTop = $("#log").scrollHeight;
+  return true;
+}
+
 // ---- opening the chat
 
 export function openChat() {
-  if (!$("#log").children.length) greet();
+  if (!$("#log").children.length && !restore()) greet();
   const place = shop.cartRestaurant();
   if (place && !list.showingMenuOf(place)) list.showMenuOf(place);
   else if (list.nothingShown()) list.showEverything();
   else list.drawList();
+  // The cart may have gone over budget on another page
+  const newest = cart.newestDish();
+  if (!busy && newest && ![toldAt, keptAt].includes(nowAt()) && shop.budgetLeft() < 0) {
+    const total = rupees(shop.cartTotal());
+    note(S(`Your cart is ${total} now. `, `आपका कार्ट अब ${total} का है। `, `Aapka cart ab ${total} ka hai. `) + overBudget(newest));
+  }
   if (!$("#asks").children.length && !busy) offerIdeas();
   list.showHint();
 }
@@ -739,6 +859,7 @@ export function tick() {
 }
 
 export function startGenie() {
+  addEventListener("pagehide", remember);
   startVoice();
   list.startSideList();
   $("#type").onsubmit = (event) => {

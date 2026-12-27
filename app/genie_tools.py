@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app import cart, catalogue, orders, today
 from app.models import Chat, User
 from app.rules import TwiggyError
+from app.schemas import ALLERGENS, known_allergens
 
 
 def text(description: str) -> dict:
@@ -54,9 +55,20 @@ DECLARATIONS = [
         rupees={"type": "integer", "minimum": cart.LOWEST_BUDGET, "maximum": cart.HIGHEST_BUDGET},
     ),
     declare(
+        "add_allergies",
+        "Save the user's own allergies in their profile, so the app blocks those dishes from "
+        "now on. Use it before searching, when they say they are allergic to something. Not "
+        "for a friend's allergy, a question, or a dislike like 'no peanuts today'.",
+        allergens={
+            "type": "array",
+            "items": {"type": "string", "enum": sorted(ALLERGENS)},
+            "description": "'Nuts' means both peanut and tree_nut",
+        },
+    ),
+    declare(
         "open_form",
         "Open a form in the app. The user fills it in there. Use it when they want to "
-        "change their address, city, diet or allergies.",
+        "change their address, city or diet, or remove an allergy.",
         form={"type": "string", "enum": ["address", "food_choices"]},
     ),
 ]
@@ -84,6 +96,16 @@ def find_both(session: Session, user: User, first: str, second: str) -> Craving:
     found, restaurants = catalogue.with_both(session, user, first, second)
     if found:
         message = f"These open restaurants have both {first} and {second}."
+    elif missing := [
+        craving
+        for craving in (first, second)
+        if not any(catalogue.is_like(dish, r, craving) for r in restaurants for dish in r.dishes)
+    ]:
+        remember(session, user, [])
+        message = (
+            f"First say: \"Sorry, {' and '.join(missing)} isn't available right now.\" Then "
+            "suggest something else: a dish below, or ask what they would like."
+        )
     else:
         remember(session, user, [first, second])
         message = (
@@ -127,13 +149,32 @@ def change_budget(session: Session, user: User, rupees: int) -> dict:
     }
 
 
+def add_allergies(session: Session, user: User, allergens: list[str]) -> dict:
+    """Only adds. To remove an allergy, the user has to open the form."""
+    try:
+        new = set(known_allergens(allergens))
+    except ValueError as error:
+        raise TwiggyError(f"{error}. Tell the user that Twiggy can't check for this") from error
+    if not new:
+        raise TwiggyError("Nothing was saved. Tell the user that Twiggy can't check for this")
+    user.allergens = sorted(new | set(user.allergens))
+    session.commit()
+    message = f"Saved. Tell the user that dishes with {', '.join(sorted(new))} are blocked now."
+    basket = cart.view(session, user)
+    if blocked := [line.name for line in basket.items if line.problem]:
+        message += f" {', '.join(blocked)} in the cart can't be ordered now. Ask to remove it."
+    return {"allergens": user.allergens, "message": message}
+
+
 def open_form(session: Session, user: User, form: str) -> dict:
     return {"opened": form}
 
 
 TOOLS = {
     tool.__name__: tool
-    for tool in (find_both, food_for_now, empty_cart, my_usual, change_budget, open_form)
+    for tool in (
+        find_both, food_for_now, empty_cart, my_usual, change_budget, add_allergies, open_form,
+    )
 }
 
 

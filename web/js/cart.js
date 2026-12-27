@@ -63,11 +63,13 @@ export function change(id, by, photo) {
   if (by > 0 && photo) flyToCart(photo);
   const quantity = Math.min(50, Math.max(0, (state.cart.get(id) || 0) + by));
   if (by > 0) lastAdded = id;
+  noticeClosedAt = ""; // the user saw the notice for another cart
   if (quantity) state.cart.set(id, quantity);
   else state.cart.delete(id);
   announce("cart");
   if (by > 0) announce("dish-added", { dish, quantity: by });
   else if (!shop.cartLines().length) announce("cart-emptied");
+  else announce("dish-removed", { dish, left: quantity });
   save("/cart/items", { dish_id: id, quantity });
   return true;
 }

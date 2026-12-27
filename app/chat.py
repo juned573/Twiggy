@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete
 
 from app import genie
@@ -19,6 +19,7 @@ class ChatMessage(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ]
     language: genie.Language = "English"
+    page_said: str | None = Field(None, max_length=600)  # its last message, not from the AI
     action: Literal["preview"] | None = None  # buttons that don't need the AI
 
 
@@ -31,7 +32,7 @@ async def chat(
 
     async def events() -> AsyncIterator[str]:
         async for event in genie.reply(
-            user_id, data.message, data.language, data.action
+            user_id, data.message, data.language, data.action, data.page_said
         ):
             yield f"data: {json.dumps(event)}\n\n"
 

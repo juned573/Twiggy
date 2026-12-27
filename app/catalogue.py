@@ -209,7 +209,9 @@ def search(
             if hidden is not None:
                 hidden[item.blocked_reason] += 1
             continue
-        if set(dish.allergens) & set(filters.avoid_allergens):
+        if clash := set(dish.allergens) & set(filters.avoid_allergens):
+            if hidden is not None:
+                hidden[f"Contains {', '.join(sorted(clash))}, which the user avoids"] += 1
             continue
         if filters.max_eta and item.eta_minutes > filters.max_eta:
             continue

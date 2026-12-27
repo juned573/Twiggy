@@ -107,6 +107,10 @@ Two more tools are my own additions. `get_profile` shows whose account is connec
 - Never takes a dish out of the cart unless you ask. When the cart goes over budget, you choose:
   remove a dish, keep everything, or raise the budget.
 - Changes your budget in the chat ("my budget is 300"). The cart stays as it is.
+- Saves an allergy you mention ("I'm allergic to egg") in your profile, so the code blocks those
+  dishes from then on. If Twiggy can't check for something, like kiwi, it says so.
+- Gives the reason when it leaves a dish out, and says clearly when a food isn't available.
+- Keeps the chat after a page refresh, also when a preview is waiting for your yes.
 - Understands small spelling mistakes, like "panner".
 - Remembers what you order most and offers it by name, like "Your usual from Dosa House 41?".
 - Pushes order updates into the chat.
@@ -158,6 +162,10 @@ preview, and an MCP tool call took about 0.2 seconds.
 - "A dessert under 150" in Hyderabad, in the full run after that change (39 of 40): no dessert fits,
   so Gemini searched again without the limit and showed dearer dishes. Now the code keeps the limit
   for every search in the same answer. That one passes again.
+- After teaching Genie to give an allergy as the reason, a full run dropped to 33 of 40, with no rule
+  broken. "I left out Chinese food because it lists soy" was true, but the check wants a clear "no".
+  Genie now says "I can't offer you Chinese food, because...", and those seven pass. I reran 26 of
+  the 40 after that, not all of them.
 - "Order from Spice House 7": that restaurant doesn't exist. Genie said so and stopped. Now, when a
   search finds nothing, the app looks for the closest real dishes and gives them to Genie.
 - "Chicken biryani for two": Genie often added one plate. Now the prompt and the tool both explain how

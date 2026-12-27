@@ -32,6 +32,14 @@ export const showingMenuOf = (place) => shown.from === place;
 export const shownDishes = () => shown.dishes;
 export const nothingShown = () => !shown.dishes.length;
 
+// The dishes were loaded again, so swap the old copies for the new ones
+export function reloaded() {
+  const dishes = shown.dishes.map((dish) => state.dishes.get(dish.id));
+  shown.dishes = dishes.filter((dish) => dish && shop.canOrder(dish));
+  shown.from = shown.from && state.restaurants.get(shown.from.id);
+  drawList();
+}
+
 export function showMore(food) {
   opened.add(food);
   drawList();

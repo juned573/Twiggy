@@ -7,8 +7,12 @@ from fastapi import HTTPException
 
 from app import today
 from app.auth import not_shared
+from app.db import SessionLocal
 from app.genie import is_almost_yes, is_yes, shorten, wants_removal
+from app.genie_tools import add_allergies, find_both
 from app.models import User
+from app.rules import TwiggyError
+from app.security import get_user_by_token
 from conftest import RICE, Refused, delete_user
 
 PANEER = "D1005"  # dairy, from the same restaurant as RICE
@@ -205,6 +209,37 @@ def test_a_lower_budget_keeps_the_cart(customer):
     assert [line["dish_id"] for line in changed["cart"]["items"]] == [RICE]
     assert "Rs 28 over" in changed["message"]
     assert "Don't remove anything" in changed["message"]
+
+
+def test_genie_saves_an_allergy_and_the_code_blocks_it(customer):
+    person = customer()
+    person.use("add_to_cart", dish_id=PANEER)
+    with SessionLocal() as session:
+        user = get_user_by_token(session, person.token)
+        saved = add_allergies(session, user, ["dairy"])
+        assert "can't be ordered" in saved["message"]
+        assert add_allergies(session, user, ["nuts"])["allergens"] == ["dairy", "peanut", "tree_nut"]
+        with pytest.raises(TwiggyError, match="can't check"):
+            add_allergies(session, user, ["kiwi"])
+        with pytest.raises(TwiggyError, match="can't check"):
+            add_allergies(session, user, [])
+    with pytest.raises(Refused, match="allergen: dairy"):
+        person.use("preview_order")
+
+
+def test_search_gives_the_allergy_as_the_reason(customer):
+    found = customer(allergens=["dairy"]).use("search_restaurants", text="paneer")
+    assert any("dairy" in why for why in found["left_out"])
+    found = customer().use("search_restaurants", text="paneer", avoid_allergens=["dairy"])
+    assert any("dairy" in why for why in found["left_out"])
+
+
+def test_genie_says_which_food_does_not_exist(customer):
+    person = customer()
+    with SessionLocal() as session:
+        user = get_user_by_token(session, person.token)
+        assert "Sorry, sushi isn't" in find_both(session, user, "sushi", "spicy").message
+        assert "Sorry, sushi and tacos" in find_both(session, user, "sushi", "tacos").message
 
 
 def test_a_second_dish_joins_the_first(customer):

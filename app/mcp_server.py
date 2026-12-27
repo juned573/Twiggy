@@ -74,6 +74,7 @@ def signed_in() -> Iterator[tuple[Session, User]]:
 class SearchOut(BaseModel):
     message: str
     restaurants: list[catalogue.RestaurantOut]
+    left_out: list[str] = []  # why matching dishes are missing, like an allergy
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -137,7 +138,7 @@ def search_restaurants(
         if hidden:
             reasons = ", ".join(f"{n}: {why}" for why, n in hidden.most_common(3))
             message += f" Tell the user why matching dishes were left out ({reasons})."
-        return SearchOut(message=message, restaurants=found)
+        return SearchOut(message=message, restaurants=found, left_out=list(hidden))
 
 
 @mcp.tool(annotations=READ_ONLY)

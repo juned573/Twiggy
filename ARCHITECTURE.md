@@ -51,6 +51,7 @@ nothing depends on it:
 | Rule | Where | What happens |
 |---|---|---|
 | Allergens and diet | `rules.py`, `cart.py` | A blocked dish can't enter a cart, whoever asks |
+| Allergy mentioned in the chat | `genie_tools.py` | It's saved in the profile, so it no longer depends on the model's memory. The chat can only add one |
 | Profile changed later | `cart.py`, `orders.py` | The cart is checked again at preview and at order |
 | No order without a yes | `orders.py` | `place_order` needs a confirmation id |
 | Over budget, or above Rs 2,000 | `orders.py` | The first yes only returns a new id and a question, so it takes a second one |

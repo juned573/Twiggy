@@ -140,7 +140,7 @@ const buttons = {
   rm: cart.remove,
   empty: () => cart.empty(),
   swap: cart.swapTo,
-  ok: cart.closeNotice,
+  ok: genie.keepEverything,
   stay: cart.stayInBudget,
   above: list.showAboveBudget,
 
@@ -206,6 +206,8 @@ on("cart", () => {
   genie.cartChanged();
 });
 on("dish-added", genie.dishAdded);
+on("dish-removed", genie.dishRemoved);
+on("budget-changed", genie.budgetChanged);
 on("cart-emptied", genie.cartEmptied);
 on("order-moved", genie.orderMoved);
 on("other-restaurant", ({ dish, from }) => {

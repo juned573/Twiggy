@@ -84,8 +84,15 @@ Ordering:
 - Say an order is placed only if the [App note] in the latest message lists it.
 
 Being honest:
-- If a named dish or restaurant isn't found, say so before suggesting another.
-- If a search message says dishes were left out for an allergy or diet, say which one.
+- If a named dish or restaurant isn't found, first say "Sorry, biryani isn't available right
+  now", with its name. Then say "We could try something else" with a dish that was found.
+- If dishes were left out for an allergy or diet, always give that as the reason, like "I
+  can't offer you Chinese food, because it lists soy and you're allergic to soy". Never say
+  that such a dish "isn't available".
+- If the user says they are allergic to something, call add_allergies first, then answer.
+  Twiggy can only check gluten, dairy, egg, peanut, tree nut, soy and shellfish. For any other
+  allergy, like kiwi, say that Twiggy can't check it and that nothing was saved. Never say
+  you noted it, and tell them to ask the restaurant.
 - Twiggy has no halal information. If asked, say you can't confirm it.
 - An [App note] comes from the app, not from the user. Never mention it.
 """
@@ -222,6 +229,10 @@ def run_own_tool(user_id: int, name: str, arguments: dict) -> dict:
         return result if isinstance(result, dict) else result.model_dump(mode="json")
 
 
+# These aren't dish names. The profile already takes care of the diet.
+NOT_A_DISH = set("jain veg vegetarian food lunch dinner meal".split())
+
+
 def basket_of(user_id: int) -> cart.CartOut:
     with SessionLocal() as session:
         return cart.view(session, session.get(User, user_id))
@@ -252,12 +263,15 @@ async def above_the_limit(user_id: int, arguments: dict) -> dict:
 
 async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
     """Searches the cart's restaurant if there is one, else the whole city."""
+    if words_of(arguments.get("text") or "") <= NOT_A_DISH:
+        arguments = {k: v for k, v in arguments.items() if k != "text"}
     basket = await anyio.to_thread.run_sync(basket_of, user_id)
     left = basket.budget - basket.total
     if basket.items:
         arguments = arguments | {"restaurant_id": basket.restaurant_id}
         # First only what still fits the budget, together with the cart
-        if not swapping and 0 < left < (arguments.get("max_price") or basket.budget):
+        above_what_is_left = left < (arguments.get("max_price") or basket.budget)
+        if not swapping and above_what_is_left and left > 0:
             found = await run_mcp_tool(
                 user_id, "search_restaurants", arguments | {"max_price": left}
             )
@@ -265,7 +279,7 @@ async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
                 return found
     found = await run_mcp_tool(user_id, "search_restaurants", arguments)
     if found["restaurants"]:
-        if basket.items and not swapping:
+        if basket.items and not swapping and above_what_is_left:
             found["message"] += (
                 f" Each of these takes the cart over the budget of Rs {basket.budget}. "
                 "If the user asked to add this dish, add it and say by how much it is over. "
@@ -273,16 +287,23 @@ async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
             )
         return found
     above = await above_the_limit(user_id, arguments)
-    if basket.items:
-        if above["restaurants"]:
-            return above
-        return await anyio.to_thread.run_sync(explain_missing, user_id, basket, arguments)
+    why = "; ".join(found["left_out"])
+    if basket.items and above["restaurants"]:
+        return above
+    if basket.items and not why:
+        whole_city = {k: v for k, v in arguments.items() if k != "restaurant_id"}
+        elsewhere = await run_mcp_tool(user_id, "search_restaurants", whole_city)
+        why = "; ".join(elsewhere["left_out"])
+        if elsewhere["restaurants"]:
+            return await anyio.to_thread.run_sync(explain_missing, user_id, basket, arguments)
 
     # Nothing matches. Give Gemini real dishes to suggest, so it doesn't invent one.
     wanted = arguments.get("text") or arguments.get("cuisine")
     if wanted:
         others = {k: v for k, v in arguments.items() if k not in ("text", "cuisine")}
         others["limit"] = 3
+        if basket.items and left > 0:
+            others["max_price"] = left
         # The closest first: no "paneer biryani" -> "paneer" -> "biryani" -> anything
         words = [word for word in wanted.split() if len(word) > 2]
         for closer in [{"text": word} for word in words] + [{}]:
@@ -291,10 +312,17 @@ async def search(user_id: int, arguments: dict, swapping: bool = False) -> dict:
                 break
         found["restaurants"] = other["restaurants"]
         found["message"] = (
-            f"Nothing here matches '{wanted}'. {found['message']} First tell the user "
-            f"that '{wanted}' isn't available. Then suggest one of the other dishes below."
+            f"No restaurant has '{wanted}'. {found['message']} First say: \"Sorry, {wanted} "
+            "isn't available right now.\" Then say that you could try something else, and suggest one of the "
+            "dishes below."
         )
-        if above["restaurants"]:
+        if why:
+            found["message"] = (
+                f"'{wanted}' exists, but every match was left out. Reason: {why}. Tell the user "
+                f"first: \"I can't offer you {wanted}, because\" and this reason, with the name of "
+                "the allergen or diet. Don't say it isn't available. Then suggest one of the dishes below, which they can have."
+            )
+        elif above["restaurants"]:
             dish = above["restaurants"][0]["dishes"][0]
             found["message"] = (
                 f"'{wanted}' exists only above the price limit, like {dish['name']} for Rs "
@@ -359,6 +387,8 @@ def what_the_page_needs(name: str, arguments: dict, result: dict) -> dict | None
         return {"type": "status", "order": result}
     if name == "change_budget":
         return {"type": "budget", "budget": result["budget"]}
+    if name == "add_allergies":
+        return {"type": "allergens", "allergens": result["allergens"]}
     if name == "open_form":
         return {"type": "form", "form": result["opened"]}
     return None
@@ -492,6 +522,7 @@ async def reply(
     message: str,
     language: Language = "English",
     action: Literal["preview"] | None = None,
+    page_said: str | None = None,
 ) -> AsyncIterator[dict]:
     """Answers one message, as a stream of events for the page."""
     try:
@@ -511,6 +542,12 @@ async def reply(
             note = f"{turn.situation}. Reply in {language}."
             if language == "Hindi":  # the page puts in the right Hindi names
                 note += " Use Hindi letters (हिंदी). Only keep dish names as they are."
+            if page_said:  # the page writes some messages itself, like "Kulfi goes well with it"
+                note += (
+                    f' The app\'s last message was: "{" ".join(page_said.split())}" If the user '
+                    'says "add it" or "that one", they mean the dish it suggests, which is not in '
+                    "the cart yet: search for it and add it, without a preview."
+                )
             if is_yes(message):
                 note += " No preview was waiting, so nothing was ordered."
             events = ask_gemini(turn, f"{message}\n[App note: {note}]")
